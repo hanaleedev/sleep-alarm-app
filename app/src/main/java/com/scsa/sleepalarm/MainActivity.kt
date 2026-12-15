@@ -1,0 +1,51 @@
+package com.scsa.sleepalarm
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.scsa.sleepalarm.ui.home.HomeScreen
+import com.scsa.sleepalarm.ui.permission.PermissionScreen
+import com.scsa.sleepalarm.ui.permission.allPermissionsGranted
+import com.scsa.sleepalarm.ui.theme.SleepAlarmTheme
+
+class MainActivity : ComponentActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val app = application as SleepAlarmApp
+
+        setContent {
+            SleepAlarmTheme {
+                val state by app.stateStore.state.collectAsStateWithLifecycle()
+                var showPermissions by rememberSaveable { mutableStateOf(!allPermissionsGranted()) }
+
+                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                    val contentModifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                    if (showPermissions) {
+                        PermissionScreen(onDone = { showPermissions = false }, modifier = contentModifier)
+                    } else {
+                        HomeScreen(
+                            state = state,
+                            permissionsOk = allPermissionsGranted(),
+                            onOpenPermissions = { showPermissions = true },
+                            modifier = contentModifier,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
