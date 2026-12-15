@@ -67,6 +67,11 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice|location" />
 
+        <!-- NFC 태그 등록 (B) -->
+        <activity
+            android:name=".nfc.TagRegisterActivity"
+            android:exported="false" />
+
         <!-- 알람 (B) -->
         <!-- 별도 태스크로 띄워 MainActivity와 섞이지 않게 하고, 최근 앱 목록에서 숨긴다 -->
         <activity
