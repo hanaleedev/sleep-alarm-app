@@ -18,7 +18,6 @@ import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
-import com.scsa.sleepalarm.MainActivity
 import com.scsa.sleepalarm.R
 import com.scsa.sleepalarm.SleepAlarmApp
 import com.scsa.sleepalarm.core.AppConfig
@@ -79,8 +78,10 @@ class AlarmService : Service() {
         }
         manager.createNotificationChannel(channel)
 
-        val openApp = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java),
+        // 잠금 화면이거나 화면이 꺼져 있으면 전체 화면으로, 사용 중이면 헤드업 알림으로 뜬다
+        val openAlarm = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         // TODO(B3): NFC #2로 해제가 가능해지면 이 테스트용 중지 버튼을 지운다
@@ -96,7 +97,8 @@ class AlarmService : Service() {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
-            .setContentIntent(openApp)
+            .setContentIntent(openAlarm)
+            .setFullScreenIntent(openAlarm, true)
             .addAction(0, "중지(테스트용)", stop)
             .build()
     }

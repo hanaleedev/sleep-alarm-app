@@ -1,7 +1,10 @@
 package com.scsa.sleepalarm.alarm
 
+import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,16 +34,31 @@ import java.util.Locale
 private val alarmTimeFormat: DateTimeFormatter =
     DateTimeFormatter.ofPattern("M월 d일 a h:mm:ss", Locale.KOREAN)
 
+/** Android 14 이상에서는 사용자가 전체 화면 알림을 끌 수 있다. 13 이하는 항상 true. */
+fun Context.canUseFullScreenIntent(): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+        getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+
+private fun Context.openFullScreenIntentSettings() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        startActivity(
+            Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.fromParts("package", packageName, null))
+        )
+    }
+}
+
 /** 알람 설정 화면(B). B1: 1분 뒤 알람과 취소. 시각 선택은 B5에서 추가한다. */
 @Composable
 fun AlarmSettingsSection(scheduler: AndroidAlarmScheduler, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val nextAlarm by scheduler.nextAlarm.collectAsStateWithLifecycle()
     var canSchedule by remember { mutableStateOf(scheduler.canScheduleExact()) }
+    var canFullScreen by remember { mutableStateOf(context.canUseFullScreenIntent()) }
 
     // 설정 화면에서 돌아오면 권한을 다시 확인한다
     LifecycleResumeEffect(Unit) {
         canSchedule = scheduler.canScheduleExact()
+        canFullScreen = context.canUseFullScreenIntent()
         onPauseOrDispose { }
     }
 
@@ -59,6 +77,16 @@ fun AlarmSettingsSection(scheduler: AndroidAlarmScheduler, modifier: Modifier = 
                         Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.fromParts("package", context.packageName, null))
                     )
                 }) { Text("알람 권한 설정") }
+            }
+
+            if (!canFullScreen) {
+                Text(
+                    "전체 화면 알림 권한이 꺼져 있어 잠금 화면에 알람 화면이 뜨지 않습니다. 소리는 울립니다.",
+                    color = MaterialTheme.colorScheme.error,
+                )
+                TextButton(onClick = {
+                    context.openFullScreenIntentSettings()
+                }) { Text("전체 화면 알림 설정") }
             }
 
             Button(
