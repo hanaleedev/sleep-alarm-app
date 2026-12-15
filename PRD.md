@@ -214,7 +214,8 @@ Room 테이블 `sleep_record`
 ## 11. 시작 전에 채울 값
 
 - [x] 비콘 UUID: `e2c56db5-dffb-48d2-b060-d0f5a71096e0`
-- [x] 비콘 Major / Minor: `0` / `0` (UUID만으로 구분하므로 판정에 쓰지 않음)
+- [x] 비콘 Major / Minor: `0` / `0` (UUID가 흔한 기본값이라 다른 비콘과 겹침. Major·Minor까지 비교함)
+- [x] 비콘 MAC: `AC:23:3F:5B:DE:33` (Minew 기본값 그대로인 다른 비콘과 UUID·Major·Minor가 같아 MAC으로도 거름. 비콘을 바꾸면 함께 수정)
 - [ ] A 담당자: `__________`
 - [ ] B 담당자: `__________`
 - [ ] NFC #2를 붙일 위치: `__________`
