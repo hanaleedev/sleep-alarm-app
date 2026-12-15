@@ -51,6 +51,12 @@
             </intent-filter>
         </activity>
 
+        <!-- 비콘 (A). 앱이 화면에 보일 때 버튼으로 시작한다 -->
+        <service
+            android:name=".beacon.BedtimeService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice|location" />
+
         <!-- 알람 (B) -->
         <!-- 별도 태스크로 띄워 MainActivity와 섞이지 않게 하고, 최근 앱 목록에서 숨긴다 -->
         <activity
