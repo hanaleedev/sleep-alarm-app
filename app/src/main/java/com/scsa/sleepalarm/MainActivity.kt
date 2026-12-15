@@ -4,15 +4,21 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.scsa.sleepalarm.alarm.AlarmSettingsSection
 import com.scsa.sleepalarm.ui.home.HomeScreen
 import com.scsa.sleepalarm.ui.permission.PermissionScreen
 import com.scsa.sleepalarm.ui.permission.allPermissionsGranted
@@ -37,12 +43,18 @@ class MainActivity : ComponentActivity() {
                     if (showPermissions) {
                         PermissionScreen(onDone = { showPermissions = false }, modifier = contentModifier)
                     } else {
-                        HomeScreen(
-                            state = state,
-                            permissionsOk = allPermissionsGranted(),
-                            onOpenPermissions = { showPermissions = true },
-                            modifier = contentModifier,
-                        )
+                        Column(contentModifier.verticalScroll(rememberScrollState())) {
+                            HomeScreen(
+                                state = state,
+                                permissionsOk = allPermissionsGranted(),
+                                onOpenPermissions = { showPermissions = true },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            AlarmSettingsSection(
+                                scheduler = app.alarmScheduler,
+                                modifier = Modifier.padding(horizontal = 24.dp),
+                            )
+                        }
                     }
                 }
             }

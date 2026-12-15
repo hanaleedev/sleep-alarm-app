@@ -1,8 +1,7 @@
 package com.scsa.sleepalarm
 
 import android.app.Application
-import com.scsa.sleepalarm.core.AlarmScheduler
-import com.scsa.sleepalarm.core.FakeAlarmScheduler
+import com.scsa.sleepalarm.alarm.AndroidAlarmScheduler
 import com.scsa.sleepalarm.core.FakeSleepRepository
 import com.scsa.sleepalarm.core.PrefsSleepStateStore
 import com.scsa.sleepalarm.core.SleepRepository
@@ -15,13 +14,14 @@ class SleepAlarmApp : Application() {
         private set
     lateinit var sleepRepository: SleepRepository
         private set
-    lateinit var alarmScheduler: AlarmScheduler
+    /** AlarmScheduler 구현. 다음 알람 시각(nextAlarm)도 여기서 읽는다. */
+    lateinit var alarmScheduler: AndroidAlarmScheduler
         private set
 
     override fun onCreate() {
         super.onCreate()
         stateStore = PrefsSleepStateStore(this)
         sleepRepository = FakeSleepRepository()
-        alarmScheduler = FakeAlarmScheduler()
+        alarmScheduler = AndroidAlarmScheduler(this)
     }
 }
