@@ -1,5 +1,6 @@
 package com.scsa.sleepalarm
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -18,13 +19,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.scsa.sleepalarm.alarm.AlarmActivity
 import com.scsa.sleepalarm.alarm.AlarmSettingsSection
+import com.scsa.sleepalarm.core.SleepState
 import com.scsa.sleepalarm.ui.home.HomeScreen
 import com.scsa.sleepalarm.ui.permission.PermissionScreen
 import com.scsa.sleepalarm.ui.permission.allPermissionsGranted
 import com.scsa.sleepalarm.ui.theme.SleepAlarmTheme
 
 class MainActivity : ComponentActivity() {
+
+    override fun onResume() {
+        super.onResume()
+        // 알람이 울리는 중에 앱을 열면 알람 화면으로 보낸다
+        if ((application as SleepAlarmApp).stateStore.state.value == SleepState.RINGING) {
+            startActivity(Intent(this, AlarmActivity::class.java))
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

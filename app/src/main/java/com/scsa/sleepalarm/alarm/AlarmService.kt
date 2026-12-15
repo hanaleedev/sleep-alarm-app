@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
@@ -18,7 +19,6 @@ import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
-import com.scsa.sleepalarm.MainActivity
 import com.scsa.sleepalarm.R
 import com.scsa.sleepalarm.SleepAlarmApp
 import com.scsa.sleepalarm.core.AppConfig
@@ -36,18 +36,13 @@ class AlarmService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopAlarm()
-            return START_NOT_STICKY
-        }
-
         // 서비스가 시작되면 5초 안에 startForeground를 불러야 하므로 가장 먼저 호출한다
         startInForeground()
 
         val app = application as SleepAlarmApp
         // 프로세스가 죽었다가 재시작(intent == null)됐는데 이미 해제된 상태라면 다시 울리지 않는다
         if (intent == null && app.stateStore.state.value != SleepState.RINGING) {
-            stopAlarm()
+            stopSelf()
             return START_NOT_STICKY
         }
 
@@ -79,13 +74,10 @@ class AlarmService : Service() {
         }
         manager.createNotificationChannel(channel)
 
-        val openApp = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        // TODO(B3): NFC #2로 해제가 가능해지면 이 테스트용 중지 버튼을 지운다
-        val stop = PendingIntent.getService(
-            this, 1, Intent(this, AlarmService::class.java).setAction(ACTION_STOP),
+        // 잠금 화면이거나 화면이 꺼져 있으면 전체 화면으로, 사용 중이면 헤드업 알림으로 뜬다
+        val openAlarm = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
@@ -96,8 +88,8 @@ class AlarmService : Service() {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
-            .setContentIntent(openApp)
-            .addAction(0, "중지(테스트용)", stop)
+            .setContentIntent(openAlarm)
+            .setFullScreenIntent(openAlarm, true)
             .build()
     }
 
@@ -157,20 +149,15 @@ class AlarmService : Service() {
         wakeLock = null
     }
 
-    private fun stopAlarm() {
-        Log.d(AppConfig.LOG_TAG, "알람 중지")
-        releaseSound()
-        releaseWakeLock()
-        runCatching { (application as SleepAlarmApp).stateStore.set(SleepState.IDLE) }
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
-    }
-
     companion object {
         private const val CHANNEL_ID = "alarm"
         private const val NOTIFICATION_ID = 1001
-        private const val ACTION_STOP = "com.scsa.sleepalarm.action.STOP_ALARM"
         /** 해제하지 않아도 1시간 뒤에는 wake lock을 놓는다 */
         private const val WAKE_LOCK_TIMEOUT_MS = 60 * 60_000L
+
+        /** 소리를 끄고 알림을 없어다. 상태 변경과 기록은 AlarmDismisser가 맡는다. */
+        fun stop(context: Context) {
+            context.stopService(Intent(context, AlarmService::class.java))
+        }
     }
 }
