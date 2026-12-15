@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.scsa.sleepalarm.nfc.TagRegisterActivity
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -99,6 +100,10 @@ fun AlarmSettingsSection(scheduler: AndroidAlarmScheduler, modifier: Modifier = 
                 enabled = nextAlarm != null,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("알람 취소") }
+            TextButton(
+                onClick = { context.startActivity(Intent(context, TagRegisterActivity::class.java)) },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("NFC 태그 등록") }
         }
     }
 }

@@ -17,8 +17,8 @@ class AlarmReceiver : BroadcastReceiver() {
 
         runCatching {
             app.alarmScheduler.onFired()
+            // BedtimeService는 상태가 BEDTIME_WATCH에서 바뀌면 스스로 멈춘다
             app.stateStore.set(SleepState.RINGING)
-            // TODO(A4 이후): BedtimeService가 돌고 있으면 중지
         }.onFailure { Log.e(AppConfig.LOG_TAG, "알람 수신 후 상태 저장 실패", it) }
 
         // setAlarmClock 알람으로 깨어난 경우라 백그라운드에서도 Foreground Service 시작이 허용된다

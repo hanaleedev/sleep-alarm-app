@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.scsa.sleepalarm.alarm.AlarmActivity
 import com.scsa.sleepalarm.alarm.AlarmSettingsSection
 import com.scsa.sleepalarm.core.SleepState
+import com.scsa.sleepalarm.nfc.BedTagHandler
 import com.scsa.sleepalarm.ui.home.HomeScreen
 import com.scsa.sleepalarm.ui.permission.PermissionScreen
 import com.scsa.sleepalarm.ui.permission.allPermissionsGranted
@@ -37,10 +38,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleNfcIntent(intent)
+    }
+
+    /** NFC #1(bed) 처리. 처리한 인텐트는 비워서 화면이 다시 만들어져도 중복 처리하지 않는다. */
+    private fun handleNfcIntent(intent: Intent?) {
+        if (BedTagHandler.handleIntent(this, intent)) setIntent(Intent())
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val app = application as SleepAlarmApp
+        // 회전 등으로 다시 만들어질 때는 같은 태그를 다시 처리하지 않는다
+        if (savedInstanceState == null) handleNfcIntent(intent)
 
         setContent {
             SleepAlarmTheme {
