@@ -43,11 +43,21 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- NFC #1(bed) (B). 앱이 꺼져 있어도 태그하면 열린다.
+                 NFC 서비스는 자기 태스크에 화면을 띄우므로 singleTask로 화면을 하나만 두고 onNewIntent로 받는다 -->
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:mimeType="application/vnd.sleepalarm.tag" />
             </intent-filter>
         </activity>
 
