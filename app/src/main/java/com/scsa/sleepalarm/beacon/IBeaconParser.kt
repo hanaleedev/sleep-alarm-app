@@ -41,7 +41,30 @@ object IBeaconParser {
         return IBeacon(uuid, major, minor, txPower)
     }
 
-    /** 대상 UUID의 iBeacon일 때만 결과를 돌려준다. */
-    fun parseTarget(data: ByteArray?, target: UUID = TARGET_UUID): IBeacon? =
-        parse(data)?.takeIf { it.uuid == target }
+    /** 대상 비콘(UUID·Major·Minor가 모두 같음)일 때만 결과를 돌려준다. */
+    fun parseTarget(
+        data: ByteArray?,
+        target: UUID = TARGET_UUID,
+        major: Int = AppConfig.BEACON_MAJOR,
+        minor: Int = AppConfig.BEACON_MINOR,
+    ): IBeacon? =
+        parse(data)?.takeIf { it.uuid == target && it.major == major && it.minor == minor }
+
+    /** ScanFilter.setManufacturerData용 데이터: `02 15` + UUID + Major + Minor, TxPower 자리는 0 */
+    fun filterData(
+        target: UUID = TARGET_UUID,
+        major: Int = AppConfig.BEACON_MAJOR,
+        minor: Int = AppConfig.BEACON_MINOR,
+    ): ByteArray =
+        ByteBuffer.allocate(DATA_SIZE)
+            .put(TYPE)
+            .put(LENGTH)
+            .putLong(target.mostSignificantBits)
+            .putLong(target.leastSignificantBits)
+            .putShort(major.toShort())
+            .putShort(minor.toShort())
+            .array()
+
+    /** ScanFilter용 마스크: 앞 22바이트(`02 15` + UUID + Major + Minor)를 비교하고 TxPower는 무시 */
+    fun filterMask(): ByteArray = ByteArray(DATA_SIZE) { i -> if (i < 22) 0xFF.toByte() else 0 }
 }
