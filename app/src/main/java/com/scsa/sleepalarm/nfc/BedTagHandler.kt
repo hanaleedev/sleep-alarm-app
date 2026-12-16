@@ -1,5 +1,6 @@
 package com.scsa.sleepalarm.nfc
 
+import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
 import android.nfc.NdefMessage
@@ -13,51 +14,96 @@ import com.scsa.sleepalarm.core.SleepState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-/** NFC #1(bed) 처리. MainActivity가 NDEF_DISCOVERED 인텐트를 받으면 호출한다. */
+/**
+ * 침대·기상 태그 인텐트 처리(PRD F7). MainActivity가 NDEF_DISCOVERED 인텐트를 받으면 호출한다.
+ * 등록된 태그 ID일 때만 인정하고, 처리 규칙은 [decideTagAction]을 따른다.
+ */
 object BedTagHandler {
 
     // 화면과 분리된 스코프: 액티비티가 바로 닫혀도 저장은 끝까지 실행된다
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // 연달아 찍어도 상태 확인과 변경이 섞이지 않게 한 번에 하나씩 처리한다
+    private val mutex = Mutex()
 
-    /** NFC 인텐트면 처리하고 true를 돌려준다. bed 태그가 아니면 아무것도 하지 않는다. */
+    private val timeFormat = DateTimeFormatter.ofPattern("a h:mm", Locale.KOREAN)
+    private val dateTimeFormat = DateTimeFormatter.ofPattern("M월 d일 a h:mm", Locale.KOREAN)
+
+    /** NFC 인텐트면 처리하고 true를 돌려준다(처리한 인텐트는 호출한 쪽이 비운다). */
     fun handleIntent(context: Context, intent: Intent?): Boolean {
         if (intent?.action != NfcAdapter.ACTION_NDEF_DISCOVERED) return false
-        val kind = intent.ndefMessages().firstNotNullOfOrNull { msg ->
-            msg.tagKind().takeIf { it != TagKind.UNKNOWN }
-        } ?: TagKind.UNKNOWN
-        Log.d(AppConfig.LOG_TAG, "NDEF 인텐트 태그: $kind")
-        if (kind == TagKind.BED) onBedTag(context)
+        val payload = intent.ndefMessages().firstNotNullOfOrNull { it.tagPayload() }
+        val app = context.applicationContext as SleepAlarmApp
+        scope.launch { mutex.withLock { handle(app, payload) } }
         return true
     }
 
-    private fun onBedTag(context: Context) {
-        val app = context.applicationContext as SleepAlarmApp
-        val message = when (app.stateStore.state.value) {
-            SleepState.IDLE -> {
-                startSleep(app)
-                if (app.alarmScheduler.nextAlarm.value == null) {
-                    "취침 모드를 시작했어요. 예약된 알람이 없어요. 알람을 설정해 주세요."
-                } else {
-                    "취침 모드를 시작했어요. 잘 자요!"
+    private suspend fun handle(app: SleepAlarmApp, payload: TagPayload?) {
+        val registered = payload?.let { runCatching { app.tagRepository.find(it.id) }.getOrNull() }
+        val state = app.stateStore.state.value
+        val action = decideTagAction(state, payload, registered)
+        Log.d(AppConfig.LOG_TAG, "태그 인텐트: state=$state, payload=$payload, registered=${registered != null}, action=$action")
+
+        val message = when (action) {
+            TagAction.START_SLEEP -> {
+                val now = Instant.now()
+                app.stateStore.set(SleepState.SLEEPING)
+                runCatching { app.sleepRepository.startSleep(now) }
+                    .onFailure { Log.e(AppConfig.LOG_TAG, "수면 시작 기록 저장 실패", it) }
+                when (val next = nextAlarmText(app)) {
+                    null -> "취침을 시작했어요. 알람이 없어요. 알람을 설정해 주세요."
+                    "" -> "취침을 시작했어요."
+                    else -> "취침을 시작했어요. 다음 알람: $next"
                 }
             }
-            // 시작 시각을 바꾸지 않는다
-            SleepState.SLEEPING -> "이미 수면 중이에요."
-            // 알람은 계속 울린다. MainActivity가 알람 화면으로 보낸다
-            SleepState.RINGING -> "침대 태그로는 알람이 꺼지지 않아요. 화장실(현관) 태그를 찍어 주세요."
+            TagAction.ALREADY_SLEEPING -> "이미 수면 중이에요."
+            TagAction.FINISH_SLEEP -> {
+                val now = Instant.now()
+                app.stateStore.set(SleepState.IDLE)
+                runCatching { app.sleepRepository.finish(now, alarmId = null) }
+                    .onFailure { Log.e(AppConfig.LOG_TAG, "기상 기록 저장 실패", it) }
+                "좋은 아침이에요! 기상을 기록했어요."
+            }
+            TagAction.WAKE_WITHOUT_SLEEP -> "기상 태그는 알람이 울릴 때 찍어 주세요."
+            // MainActivity가 알람 화면으로 보낸다. 알람은 계속 울린다
+            TagAction.RINGING -> "알람 화면에서 화면에 표시된 기상 태그를 찍어 주세요."
+            TagAction.UNKNOWN_TAG -> "등록되지 않은 태그예요. 설정에서 태그를 등록해 주세요."
         }
-        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        withContext(Dispatchers.Main) {
+            Toast.makeText(app, message, Toast.LENGTH_LONG).show()
+        }
     }
 
-    private fun startSleep(app: SleepAlarmApp) {
-        val now = Instant.now()
-        app.stateStore.set(SleepState.SLEEPING)
-        scope.launch {
-            runCatching { app.sleepRepository.startSleep(now) }
-                .onFailure { Log.e(AppConfig.LOG_TAG, "수면 시작 기록 저장 실패", it) }
+    /**
+     * 우리 앱이 실제로 예약한 다음 알람 시각. 시스템에 예약된 알람이 다른 앱 것이면,
+     * 켜진 알람이 있는지만 보고 시각은 표시하지 않는다(빈 문자열). 알람이 없으면 null.
+     */
+    private suspend fun nextAlarmText(app: SleepAlarmApp): String? {
+        val info = app.getSystemService(AlarmManager::class.java).nextAlarmClock
+        if (info != null && info.showIntent?.creatorPackage == app.packageName) {
+            return format(Instant.ofEpochMilli(info.triggerTime))
+        }
+        val hasEnabled = runCatching { app.alarmRepository.alarms().first().any { it.enabled } }.getOrDefault(false)
+        return if (hasEnabled) "" else null
+    }
+
+    private fun format(at: Instant): String {
+        val time = at.atZone(ZoneId.systemDefault())
+        val today = LocalDate.now()
+        return when (time.toLocalDate()) {
+            today -> time.format(timeFormat)
+            today.plusDays(1) -> "내일 " + time.format(timeFormat)
+            else -> time.format(dateTimeFormat)
         }
     }
 
