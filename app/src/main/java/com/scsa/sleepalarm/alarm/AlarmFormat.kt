@@ -5,11 +5,17 @@ import java.util.Locale
 
 // 알람 화면 문구. Android에 의존하지 않아 단위 테스트가 가능하다.
 
-/** 하루 중 시각을 `07:00 AM` 형식으로 바꾼다. 0시는 12:00 AM, 12시는 12:00 PM. */
+/** 24시간제 시(0~23)를 12시간제로 바꾼다. 반환: (1~12, 오후 여부). 0시는 12 AM, 12시는 12 PM. */
+fun to12Hour(hour: Int): Pair<Int, Boolean> =
+    (if (hour % 12 == 0) 12 else hour % 12) to (hour >= 12)
+
+/** 12시간제(1~12, 오후 여부)를 24시간제 시(0~23)로 바꾼다. */
+fun to24Hour(hour12: Int, isPm: Boolean): Int = hour12 % 12 + if (isPm) 12 else 0
+
+/** 하루 중 시각을 `07:00 AM` 형식으로 바꾼다. */
 fun formatAlarmTime(hour: Int, minute: Int): String {
-    val hour12 = if (hour % 12 == 0) 12 else hour % 12
-    val amPm = if (hour < 12) "AM" else "PM"
-    return String.format(Locale.ROOT, "%02d:%02d %s", hour12, minute, amPm)
+    val (hour12, isPm) = to12Hour(hour)
+    return String.format(Locale.ROOT, "%02d:%02d %s", hour12, minute, if (isPm) "PM" else "AM")
 }
 
 /** 반복 요일을 월~일 순서로 `월 수 금`처럼 바꾼다. 비어 있으면(1회 알람) 빈 문자열. */

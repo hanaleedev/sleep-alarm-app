@@ -39,4 +39,28 @@ class AlarmFormatTest {
     fun `요일이 없으면 빈 문자열`() {
         assertEquals("", formatDays(emptySet()))
     }
+
+    @Test
+    fun `24시간제를 12시간제로`() {
+        assertEquals(12 to false, to12Hour(0))
+        assertEquals(7 to false, to12Hour(7))
+        assertEquals(12 to true, to12Hour(12))
+        assertEquals(11 to true, to12Hour(23))
+    }
+
+    @Test
+    fun `12시간제를 24시간제로`() {
+        assertEquals(0, to24Hour(12, isPm = false))
+        assertEquals(7, to24Hour(7, isPm = false))
+        assertEquals(12, to24Hour(12, isPm = true))
+        assertEquals(23, to24Hour(11, isPm = true))
+    }
+
+    @Test
+    fun `모든 시각이 왕복 변환된다`() {
+        for (hour in 0..23) {
+            val (hour12, isPm) = to12Hour(hour)
+            assertEquals(hour, to24Hour(hour12, isPm))
+        }
+    }
 }
