@@ -1,11 +1,9 @@
 package com.scsa.sleepalarm.ui.permission
 
 import android.Manifest
-import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.location.LocationManager
 import android.net.Uri
 import android.nfc.NfcAdapter
 import android.os.Build
@@ -41,10 +39,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 
 /** 첫 실행 때 요청하는 런타임 권한 */
 fun requiredPermissions(): List<String> = buildList {
-    add(Manifest.permission.BLUETOOTH_SCAN)
-    // FINE은 COARSE와 함께 요청해야 한다
-    add(Manifest.permission.ACCESS_FINE_LOCATION)
-    add(Manifest.permission.ACCESS_COARSE_LOCATION)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         add(Manifest.permission.POST_NOTIFICATIONS)
     }
@@ -58,16 +52,8 @@ fun Context.allPermissionsGranted(): Boolean = requiredPermissions().all { isGra
 private data class PermissionItem(val permissions: List<String>, val title: String, val reason: String)
 
 private val permissionItems = buildList {
-    add(PermissionItem(listOf(Manifest.permission.BLUETOOTH_SCAN), "근처 기기", "침대 옆 비콘을 찾는 데 필요합니다."))
-    add(
-        PermissionItem(
-            listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-            "정확한 위치",
-            "Android에서 비콘 신호를 받으려면 위치 권한이 필요합니다. 위치를 저장하지 않습니다.",
-        )
-    )
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        add(PermissionItem(listOf(Manifest.permission.POST_NOTIFICATIONS), "알림", "취침 경고와 알람을 알리는 데 필요합니다."))
+        add(PermissionItem(listOf(Manifest.permission.POST_NOTIFICATIONS), "알림", "알람과 목표 취침 시각을 알리는 데 필요합니다."))
     }
 }
 
@@ -98,7 +84,7 @@ fun PermissionScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text("권한 설정", style = MaterialTheme.typography.headlineMedium)
-        Text("수면 감시와 알람을 위해 아래 권한과 기능이 필요합니다.")
+        Text("알람과 수면 기록을 위해 아래 권한과 기능이 필요합니다.")
 
         permissionItems.forEach { item ->
             StatusCard(
@@ -109,20 +95,6 @@ fun PermissionScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
         }
 
         Text("기기 기능", style = MaterialTheme.typography.titleMedium)
-        StatusCard(
-            title = "블루투스",
-            reason = "비콘 감지에 필요합니다.",
-            ok = context.isBluetoothOn(),
-            actionLabel = "블루투스 설정",
-            onAction = { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
-        )
-        StatusCard(
-            title = "위치",
-            reason = "위치 기능이 꺼져 있으면 비콘이 검색되지 않습니다.",
-            ok = context.isLocationOn(),
-            actionLabel = "위치 설정",
-            onAction = { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
-        )
         StatusCard(
             title = "NFC",
             reason = if (NfcAdapter.getDefaultAdapter(context) == null) "이 기기는 NFC를 지원하지 않습니다."
@@ -186,12 +158,6 @@ private fun StatusCard(
         }
     }
 }
-
-fun Context.isBluetoothOn(): Boolean =
-    getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == true
-
-fun Context.isLocationOn(): Boolean =
-    getSystemService(LocationManager::class.java)?.isLocationEnabled == true
 
 fun Context.openAppSettings() {
     startActivity(

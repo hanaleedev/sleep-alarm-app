@@ -2,21 +2,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
 
-    <!-- 비콘 (A). BLUETOOTH_SCAN에 neverForLocation을 붙이지 않는다: iBeacon이 걸러질 수 있음 -->
-    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-
-    <!-- 알림, Foreground Service -->
+    <!-- 알림 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
 
-    <!-- 알람 (B) -->
+    <!-- 알람 (B), 목표 취침 알림 (A) -->
     <uses-permission
         android:name="android.permission.SCHEDULE_EXACT_ALARM"
         android:maxSdkVersion="32" />
@@ -24,10 +15,13 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- Android 14+ 알람 소리 Foreground Service 타입. USE_EXACT_ALARM을 가진 알람 앱에 허용된다 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+    <!-- 재부팅 후 알람·목표 취침 알림 재예약 (B3에서 BootReceiver 등록) -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-    <!-- NFC (B) -->
+    <!-- NFC -->
     <uses-permission android:name="android.permission.NFC" />
 
     <application
@@ -50,7 +44,7 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- NFC #1(bed) (B). 앱이 꺼져 있어도 태그하면 열린다.
+            <!-- 침대·기상 태그 (A). 앱이 꺼져 있어도 태그하면 열린다.
                  NFC 서비스는 자기 태스크에 화면을 띄우므로 singleTask로 화면을 하나만 두고 onNewIntent로 받는다 -->
             <intent-filter>
                 <action android:name="android.nfc.action.NDEF_DISCOVERED" />
@@ -61,13 +55,7 @@
             </intent-filter>
         </activity>
 
-        <!-- 비콘 (A). 앱이 화면에 보일 때 버튼으로 시작한다 -->
-        <service
-            android:name=".beacon.BedtimeService"
-            android:exported="false"
-            android:foregroundServiceType="connectedDevice|location" />
-
-        <!-- NFC 태그 등록 (B) -->
+        <!-- NFC 태그 등록 (A). A3에서 설정 탭 화면으로 바뀔 예정 -->
         <activity
             android:name=".nfc.TagRegisterActivity"
             android:exported="false" />

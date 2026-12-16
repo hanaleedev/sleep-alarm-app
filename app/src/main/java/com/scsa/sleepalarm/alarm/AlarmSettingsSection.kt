@@ -26,11 +26,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.scsa.sleepalarm.nfc.TagRegisterActivity
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+/** 테스트 카드의 빠른 알람. B1에서 알람 목록이 생기면 카드와 함께 없앤다 */
+private const val TEST_ALARM_DELAY_SECONDS = 5L
 
 private val alarmTimeFormat: DateTimeFormatter =
     DateTimeFormatter.ofPattern("M월 d일 a h:mm:ss", Locale.KOREAN)
@@ -91,19 +93,15 @@ fun AlarmSettingsSection(scheduler: AndroidAlarmScheduler, modifier: Modifier = 
             }
 
             Button(
-                onClick = { scheduler.schedule(Instant.now().plusSeconds(60)) },
+                onClick = { scheduler.schedule(Instant.now().plusSeconds(TEST_ALARM_DELAY_SECONDS)) },
                 enabled = canSchedule,
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("1분 뒤 알람") }
+            ) { Text("${TEST_ALARM_DELAY_SECONDS}초 뒤 알람 (테스트)") }
             OutlinedButton(
                 onClick = { scheduler.cancel() },
                 enabled = nextAlarm != null,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("알람 취소") }
-            TextButton(
-                onClick = { context.startActivity(Intent(context, TagRegisterActivity::class.java)) },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("NFC 태그 등록") }
         }
     }
 }

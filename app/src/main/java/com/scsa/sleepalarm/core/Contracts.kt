@@ -2,7 +2,36 @@ package com.scsa.sleepalarm.core
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import java.time.DayOfWeek
 import java.time.Instant
+
+// 이름과 시그니처는 CLAUDE.md와 같게 유지한다. 바꿀 때는 A와 B가 합의한다.
+
+data class NfcTag(
+    val id: String,                // 태그에 쓴 UUID
+    val type: TagType,
+    val alias: String,             // 별칭. 예: "화장실 변기"
+    val createdAt: Instant,
+)
+
+data class Alarm(
+    val id: Long,                  // 새 알람은 0
+    val hour: Int,                 // 0~23, 기기 시간대 기준
+    val minute: Int,
+    val days: Set<DayOfWeek>,      // 비어 있으면 1회 알람
+    val label: String,
+    val enabled: Boolean,
+    val soundUri: String?,         // null이면 기본 알람음
+    val tagIds: Set<String>,       // 해제할 기상 태그, 1개 이상
+)
+
+data class SleepRecord(
+    val id: Long,
+    val startedAt: Instant?,       // 침대 태그. 없으면 null
+    val wokeAt: Instant?,          // 진행 중이면 null
+    val alarmId: Long?,
+    val manual: Boolean,
+)
 
 /** SharedPreferences에 저장되어 앱이 종료돼도 유지된다. */
 interface SleepStateStore {
@@ -10,25 +39,43 @@ interface SleepStateStore {
     fun set(state: SleepState)
 }
 
+/** A 구현. */
+interface TagRepository {
+    fun tags(): Flow<List<NfcTag>>
+    suspend fun find(id: String): NfcTag?
+    /** BED면 기존 침대 태그를 대체한다. */
+    suspend fun register(tag: NfcTag)
+    suspend fun rename(id: String, alias: String)
+    /** 알람에서 빼고, 태그가 0개가 된 알람은 끈다. */
+    suspend fun delete(id: String)
+}
+
+/** A 구현, B가 호출. */
+interface AlarmRepository {
+    /** 하루 중 시각 순 */
+    fun alarms(): Flow<List<Alarm>>
+    suspend fun get(id: Long): Alarm?
+    suspend fun save(alarm: Alarm): Long
+    suspend fun setEnabled(id: Long, enabled: Boolean)
+    suspend fun delete(id: Long)
+}
+
 /** A 구현, B가 호출. */
 interface SleepRepository {
+    /** 진행 중 기록이 있으면 무시 */
     suspend fun startSleep(at: Instant)
-    /** 진행 중인 기록 삭제 */
+    /** 진행 중 기록 삭제 */
     suspend fun cancelSleep()
-    suspend fun finish(alarmAt: Instant, dismissedAt: Instant, success: Boolean)
+    /** 진행 중 기록 완료. 없으면 startedAt 없이 새로 만든다 */
+    suspend fun finish(wokeAt: Instant, alarmId: Long?)
+    suspend fun saveManual(record: SleepRecord): Long
+    suspend fun delete(id: Long)
+    /** 최신순 */
     fun history(): Flow<List<SleepRecord>>
 }
 
 /** B 구현. */
 interface AlarmScheduler {
-    fun schedule(at: Instant)
-    fun cancel()
+    /** 켜진 알람의 다음 시각을 모두 다시 예약 */
+    suspend fun rescheduleAll()
 }
-
-data class SleepRecord(
-    val id: Long,
-    val startedAt: Instant?,
-    val alarmAt: Instant?,
-    val dismissedAt: Instant?,
-    val success: Boolean?,
-)
