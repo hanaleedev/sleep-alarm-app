@@ -98,13 +98,13 @@ class NextAlarmTest {
     }
 
     @Test
-    fun `꺼진 알람과 태그 없는 알람은 뺀다`() {
+    fun `꺼진 알람은 빼고 태그 없는 기본 알람은 예약한다`() {
         val alarms = listOf(
             alarm(1, 7, 0, enabled = false),
             alarm(2, 7, 30).copy(tagIds = emptySet()),
             alarm(3, 8, 0),
         )
-        assertEquals(listOf(3L), findNextAlarm(alarms, at(16, 22, 0))?.alarmIds)
+        assertEquals(listOf(2L), findNextAlarm(alarms, at(16, 22, 0))?.alarmIds)
     }
 
     @Test

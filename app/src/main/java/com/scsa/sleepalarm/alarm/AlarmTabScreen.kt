@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -73,10 +73,8 @@ fun AlarmTabScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("알람", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-            if (hasWakeTag) {
-                IconButton(onClick = { editingId = NEW_ALARM_ID }) {
-                    Icon(painterResource(R.drawable.ic_add), contentDescription = "알람 추가")
-                }
+            IconButton(onClick = { editingId = NEW_ALARM_ID }) {
+                Icon(painterResource(R.drawable.ic_add), contentDescription = "알람 추가")
             }
         }
 
@@ -88,7 +86,8 @@ fun AlarmTabScreen(
 
             if (!hasWakeTag) {
                 item { NoWakeTagCard(onOpenSettings = onOpenSettings) }
-            } else if (alarms.isEmpty()) {
+            }
+            if (alarms.isEmpty()) {
                 item {
                     Text(
                         "알람이 없어요.",
@@ -130,9 +129,13 @@ private fun AlarmRow(alarm: Alarm, onClick: () -> Unit, onToggle: (Boolean) -> U
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(formatAlarmTime(alarm.hour, alarm.minute), style = MaterialTheme.typography.displaySmall, color = color)
-            val days = formatDays(alarm.days)
-            if (days.isNotEmpty()) {
-                Text(days, style = MaterialTheme.typography.bodyMedium, color = color)
+            // 반복 요일, 태그 없는 알람은 "기본 알람"
+            val sub = listOfNotNull(
+                formatDays(alarm.days).ifEmpty { null },
+                "기본 알람".takeIf { alarm.tagIds.isEmpty() },
+            ).joinToString(" · ")
+            if (sub.isNotEmpty()) {
+                Text(sub, style = MaterialTheme.typography.bodyMedium, color = color)
             }
         }
         Switch(checked = alarm.enabled, onCheckedChange = onToggle)
@@ -143,8 +146,12 @@ private fun AlarmRow(alarm: Alarm, onClick: () -> Unit, onToggle: (Boolean) -> U
 private fun NoWakeTagCard(onOpenSettings: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("설정에서 기상 태그를 먼저 등록하세요.", style = MaterialTheme.typography.titleMedium)
-            Button(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) { Text("설정으로 이동") }
+            Text("등록된 기상 태그가 없어요.", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "지금은 끄기 버튼으로 끄는 기본 알람만 만들 수 있어요. 기상 태그를 등록하면 태그를 찍어야만 꺼지는 알람을 만들 수 있어요.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            OutlinedButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) { Text("태그 등록하러 가기") }
         }
     }
 }

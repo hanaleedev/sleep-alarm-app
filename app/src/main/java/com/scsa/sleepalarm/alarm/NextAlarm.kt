@@ -29,10 +29,10 @@ fun nextTriggerTime(hour: Int, minute: Int, days: Set<DayOfWeek>, now: ZonedDate
     error("다음 시각을 찾지 못함: $hour:$minute $days")
 }
 
-/** 켜져 있고 해제할 태그가 있는 알람 중 가장 이른 것. 같은 시각의 알람은 묶는다. 없으면 null */
+/** 켜진 알람(태그 없는 기본 알람 포함) 중 가장 이른 것. 같은 시각의 알람은 묶는다. 없으면 null */
 fun findNextAlarm(alarms: List<Alarm>, now: ZonedDateTime): NextAlarm? {
     val candidates = alarms
-        .filter { it.enabled && it.tagIds.isNotEmpty() }
+        .filter { it.enabled }
         .map { it.id to nextTriggerTime(it.hour, it.minute, it.days, now).toInstant() }
     val earliest = candidates.minOfOrNull { it.second } ?: return null
     return NextAlarm(earliest, candidates.filter { it.second == earliest }.map { it.first }.sorted())

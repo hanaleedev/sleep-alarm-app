@@ -102,9 +102,8 @@ private fun AlarmEditor(initial: Alarm, isNew: Boolean, onClose: () -> Unit, mod
     val wakeTags = tags.filter { it.type == TagType.WAKE }
     var chosenTagIds by remember { mutableStateOf(initial.tagIds) }
     var showTagDialog by remember { mutableStateOf(false) }
-    // 지워진 태그는 빼고 등록된 기상 태그만 저장한다
+    // 지워진 태그는 빼고 등록된 기상 태그만 저장한다. 비어 있으면 끄기 버튼으로 끄는 기본 알람
     val tagIds = chosenTagIds.filter { id -> wakeTags.any { it.id == id } }.toSet()
-    val canSave = tagIds.isNotEmpty()
 
     val soundPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
@@ -148,7 +147,7 @@ private fun AlarmEditor(initial: Alarm, isNew: Boolean, onClose: () -> Unit, mod
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = ::save, enabled = canSave) { Text("저장") }
+            TextButton(onClick = ::save) { Text("저장") }
         }
 
         // 시각: 시 : 분  AM/PM
@@ -191,10 +190,16 @@ private fun AlarmEditor(initial: Alarm, isNew: Boolean, onClose: () -> Unit, mod
         HorizontalDivider()
         SettingRow(
             title = "해제할 태그",
-            value = wakeTags.filter { it.id in tagIds }.joinToString { it.alias }.ifEmpty { "선택하세요" },
+            value = wakeTags.filter { it.id in tagIds }.joinToString { it.alias }.ifEmpty { "선택 안 함 (기본 알람)" },
             onClick = { showTagDialog = true },
-            valueIsError = tagIds.isEmpty(),
         )
+        if (tagIds.isEmpty()) {
+            Text(
+                "태그를 고르지 않으면 알람 화면의 끄기 버튼으로 꺼져요.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         HorizontalDivider()
 
         if (showTagDialog) {
@@ -264,7 +269,7 @@ private fun TagPickerDialog(
         title = { Text("해제할 태그") },
         text = {
             if (tags.isEmpty()) {
-                Text("등록된 기상 태그가 없어요. 설정에서 먼저 등록하세요.")
+                Text("등록된 기상 태그가 없어요. 설정에서 등록하면 태그로만 끄는 알람을 만들 수 있어요.")
             } else {
                 Column {
                     tags.forEach { tag ->
@@ -284,7 +289,7 @@ private fun TagPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(selection) }, enabled = selection.isNotEmpty()) { Text("확인") }
+            TextButton(onClick = { onConfirm(selection) }) { Text("확인") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
     )

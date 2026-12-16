@@ -85,7 +85,7 @@ data class Alarm(
     val label: String,
     val enabled: Boolean,
     val soundUri: String?,         // null이면 기본 알람음
-    val tagIds: Set<String>,       // 해제할 기상 태그, 1개 이상
+    val tagIds: Set<String>,       // 해제할 기상 태그. 비어 있으면 끄기 버튼으로 끄는 기본 알람
 )
 
 data class SleepRecord(
@@ -106,7 +106,7 @@ interface TagRepository {              // A 구현
     suspend fun find(id: String): NfcTag?
     suspend fun register(tag: NfcTag)  // BED면 기존 침대 태그를 대체
     suspend fun rename(id: String, alias: String)
-    suspend fun delete(id: String)     // 알람에서 뺀다. 어떤 알람의 유일한 태그면 화면(F6)에서 삭제를 막는다
+    suspend fun delete(id: String)     // 알람에서 뺀다. 태그가 안 남은 알람은 기본 알람으로 남는다
 }
 
 interface AlarmRepository {            // A 구현, B가 호출
@@ -170,6 +170,7 @@ object AppConfig {
 - 소리는 `AlarmService`에서 `USAGE_ALARM`으로 반복 재생한다. 화면을 닫거나 알림을 지워도 소리는 계속 나야 한다.
 - **비상 해제와 다시 알림은 없다.** 지정된 기상 태그로만 끈다.
   - 예외: 비콘이 안 잡혀(`AWAY`, `UNKNOWN`) 기본 알람으로 울리면 알람 화면에 "알람 끄기" 버튼을 보여 준다. 해제 방식은 `AndroidAlarmScheduler.basicReason`에 저장한다.
+  - 예외: 태그 없이 저장한 알람(`tagIds`가 비어 있음)은 비콘을 보지 않고 항상 기본 알람으로 울린다. 같은 시각에 태그 있는 알람과 같이 울려도 기본 알람이다.
   - 개발용 예외: 디버그 빌드에서만 보이는 `AlarmActivity`의 "테스트용 끄기"와 알람 탭의 "5초 뒤 알람 (테스트)" 카드. M3 전에 제거한다. 새로 만들지 않는다.
 - **끄기 전에는 알람 화면에서 벗어날 수 없다.** 뒤로 가기는 막고, 상태가 `RINGING`일 때 앱·알림을 열면 `AlarmActivity`로 보낸다. 홈으로 나가면 전체 화면 알림으로 다시 띄운다. 화면 고정(Lock Task)은 쓰지 않는다.
 - 알람 화면에는 찍어야 할 태그 별칭을 가장 크게 보여 준다. 사진·영상은 넣지 않는다.

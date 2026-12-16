@@ -16,6 +16,22 @@ class TagCheckTest {
     private val registeredWake = setOf("wake-1", "wake-2")
 
     @Test
+    fun `태그 없는 알람이 있으면 기본 알람`() {
+        assertTrue(isTaglessAlarm(listOf(emptySet())))
+    }
+
+    @Test
+    fun `같은 시각에 태그 있는 알람과 없는 알람이 같이 울리면 기본 알람`() {
+        assertTrue(isTaglessAlarm(listOf(setOf("wake-1"), emptySet())))
+    }
+
+    @Test
+    fun `모든 알람에 태그가 있거나 알람을 못 읽으면 기본 알람이 아니다`() {
+        assertFalse(isTaglessAlarm(listOf(setOf("wake-1"), setOf("wake-2"))))
+        assertFalse(isTaglessAlarm(emptyList()))
+    }
+
+    @Test
     fun `지정된 기상 태그면 일치`() {
         assertEquals(TagCheck.MATCH, checkTag(toilet, setOf("wake-1"), registered))
     }
