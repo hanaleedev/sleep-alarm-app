@@ -26,11 +26,16 @@ import com.scsa.sleepalarm.core.AppConfig
 import com.scsa.sleepalarm.core.SleepState
 import com.scsa.sleepalarm.beacon.basicReason
 import com.scsa.sleepalarm.beacon.needsTag
+import com.scsa.sleepalarm.core.HomeBeacon
 import com.scsa.sleepalarm.core.HomeCheck
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -64,6 +69,12 @@ class AlarmService : Service() {
             ringing -> startRinging(app)
             // 확인 중에 또 불렸으면 기다린다
             checking -> Unit
+            // 알람 시각 전 비콘 미리 찾기. 이미 찾는 중이면 그대로 둔다
+            intent?.action == AndroidAlarmScheduler.ACTION_PRESCAN -> if (prescan == null) {
+                startInForeground(CHECK_ID, buildCheckingNotification(this))
+                val alarmAt = intent.getLongExtra(AndroidAlarmScheduler.EXTRA_ALARM_AT, 0L)
+                startPrescan(app, alarmAt.takeIf { it > 0 } ?: (System.currentTimeMillis() + AppConfig.BEACON_PRESCAN_MS))
+            }
             else -> {
                 // 집 확인 동안에는 조용한 알림만 둔다. 전체 화면 알림은 울릴 때 띄운다
                 startInForeground(CHECK_ID, buildCheckingNotification(this))
@@ -76,26 +87,72 @@ class AlarmService : Service() {
 
     private var checking = false
 
+    /** 알람 시각 전에 시작한 비콘 찾기. 알람 시각에 이 결과를 쓴다 */
+    private var prescan: Deferred<HomeCheck>? = null
+    private var prescanCleanup: Job? = null
+
+    /** [alarmAtMillis]까지 비콘을 찾는다. 알람이 취소돼 오지 않으면 조금 뒤 서비스를 정리한다 */
+    private fun startPrescan(app: SleepAlarmApp, alarmAtMillis: Long) {
+        Log.d(AppConfig.LOG_TAG, "비콘 미리 찾기 시작, ${(alarmAtMillis - System.currentTimeMillis()) / 1000}초 뒤 알람")
+        prescan = scope.async { scanUntil(app.homeBeacon, alarmAtMillis) }
+        prescanCleanup = scope.launch {
+            delay(alarmAtMillis - System.currentTimeMillis() + PRESCAN_GRACE_MS)
+            if (!checking && app.stateStore.state.value != SleepState.RINGING) {
+                Log.d(AppConfig.LOG_TAG, "미리 찾기 뒤 알람이 오지 않아 정리")
+                prescan?.cancel()
+                prescan = null
+                stopSelf()
+            }
+        }
+    }
+
+    /**
+     * [deadlineMillis]까지 비콘을 찾는다. 한 번 찾기가 최대 [AppConfig.BEACON_SCAN_TIMEOUT_MS]라 못 찾으면 다시 찾는다.
+     * 잡히거나(HOME) 확인할 수 없으면(UNKNOWN: 블루투스·위치 꺼짐 등) 바로 끝낸다.
+     */
+    private suspend fun scanUntil(beacon: HomeBeacon, deadlineMillis: Long): HomeCheck {
+        var result = HomeCheck.AWAY
+        while (true) {
+            val remaining = deadlineMillis - System.currentTimeMillis()
+            if (remaining <= 0) return result
+            result = withTimeoutOrNull(remaining) { checkHome(beacon) } ?: HomeCheck.AWAY
+            if (result != HomeCheck.AWAY) return result
+        }
+    }
+
+    private suspend fun checkHome(beacon: HomeBeacon): HomeCheck = runCatching { beacon.check() }
+        .onFailure { Log.e(AppConfig.LOG_TAG, "집 확인 실패", it) }
+        .getOrDefault(HomeCheck.UNKNOWN)
+
     /**
      * 비콘을 한 번 스캔한 뒤 항상 울린다. 비콘이 잡히면 기상 태그로만 끄고,
      * 안 잡히거나 블루투스·위치가 꺼져 확인할 수 없으면 끄기 버튼이 있는 기본 알람으로 울린다.
      * 태그 없이 설정한 알람이면 비콘을 보지 않고 바로 기본 알람으로 울린다.
      */
     private suspend fun checkHomeThenRing(app: SleepAlarmApp) {
+        val pre = prescan
+        prescan = null
+        prescanCleanup?.cancel()
+
         val tagless = runCatching {
             isTaglessAlarm(app.alarmScheduler.ringingAlarmIds.mapNotNull { app.alarmRepository.get(it)?.tagIds })
         }.onFailure { Log.e(AppConfig.LOG_TAG, "울린 알람 읽기 실패", it) }
             .getOrDefault(false)
 
         val reason = if (tagless) {
+            pre?.cancel()
             checking = false
             Log.d(AppConfig.LOG_TAG, "태그 없는 기본 알람 → 집 확인 생략")
             TAGLESS_REASON
         } else {
             val beacon = app.homeBeacon
-            val check = runCatching { beacon.check() }
-                .onFailure { Log.e(AppConfig.LOG_TAG, "집 확인 실패", it) }
-                .getOrDefault(HomeCheck.UNKNOWN)
+            // 미리 찾았으면 그 결과를 쓴다(알람 시각에 끝나므로 거의 기다리지 않는다). 없으면 지금 찾는다
+            val check = if (pre != null) {
+                runCatching { pre.await() }.getOrDefault(HomeCheck.UNKNOWN)
+                    .also { Log.d(AppConfig.LOG_TAG, "미리 찾은 결과 사용: $it") }
+            } else {
+                checkHome(beacon)
+            }
             checking = false
             (if (needsTag(check)) null else basicReason(check, beacon.problem()))
                 .also { Log.d(AppConfig.LOG_TAG, "집 확인 $check → ${it ?: "태그로만 해제"}") }
@@ -212,6 +269,8 @@ class AlarmService : Service() {
         private const val WAKE_LOCK_TIMEOUT_MS = 60 * 60_000L
         /** 고른 알람음을 읽는 데 이보다 오래 걸리면 기본 알람음으로 울린다 */
         private const val SOUND_LOOKUP_TIMEOUT_MS = 2_000L
+        /** 미리 찾기 뒤 이 시간이 지나도 알람이 오지 않으면(알람 취소 등) 서비스를 정리한다 */
+        private const val PRESCAN_GRACE_MS = 60_000L
 
         /** 소리를 끄고 알림을 없앤다. 상태 변경과 기록은 AlarmDismisser가 맡는다. */
         fun stop(context: Context) {

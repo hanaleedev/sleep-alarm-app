@@ -17,6 +17,22 @@ import kotlinx.coroutines.launch
 class AlarmReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == AndroidAlarmScheduler.ACTION_PRESCAN) {
+            // 알람 시각 전 비콘 미리 찾기. 실패해도 알람 시각에 다시 찾고 울린다
+            Log.d(AppConfig.LOG_TAG, "AlarmReceiver 비콘 미리 찾기")
+            runCatching {
+                context.startForegroundService(
+                    Intent(context, AlarmService::class.java)
+                        .setAction(AndroidAlarmScheduler.ACTION_PRESCAN)
+                        .putExtra(
+                            AndroidAlarmScheduler.EXTRA_ALARM_AT,
+                            intent.getLongExtra(AndroidAlarmScheduler.EXTRA_ALARM_AT, 0L),
+                        )
+                )
+            }.onFailure { Log.e(AppConfig.LOG_TAG, "비콘 미리 찾기 시작 실패", it) }
+            return
+        }
+
         val app = context.applicationContext as SleepAlarmApp
         val alarmIds = intent.getLongArrayExtra(AndroidAlarmScheduler.EXTRA_ALARM_IDS)?.toList().orEmpty()
         Log.d(AppConfig.LOG_TAG, "AlarmReceiver.onReceive $alarmIds")

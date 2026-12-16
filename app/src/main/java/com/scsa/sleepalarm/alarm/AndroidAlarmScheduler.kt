@@ -24,6 +24,7 @@ import java.time.ZonedDateTime
  * 켜진 알람 중 가장 가까운 시각 하나만 예약하고, 그 시각에 울릴 알람 ID들을 인텐트에 넣는다.
  * 알람이 울리면 AlarmReceiver가 다시 [rescheduleAll]을 불러 다음 시각을 예약한다.
  * 다음 알람 시각과 울리는 알람 ID는 SharedPreferences에 저장한다.
+ * 태그가 있는 알람이면 [AppConfig.BEACON_PRESCAN_MS]만큼 먼저 비콘 미리 찾기를 따로 예약해 정각에 울리게 한다.
  */
 class AndroidAlarmScheduler(context: Context) : AlarmScheduler {
 
@@ -63,6 +64,7 @@ class AndroidAlarmScheduler(context: Context) : AlarmScheduler {
         val next = findNextAlarm(alarmRepository.alarms().first(), ZonedDateTime.now())
         if (next == null) {
             alarmManager.cancel(alarmIntent(emptyList()))
+            alarmManager.cancel(prescanIntent())
             saveNext(null)
             Log.d(AppConfig.LOG_TAG, "예약할 알람 없음")
             return@withLock
@@ -82,6 +84,25 @@ class AndroidAlarmScheduler(context: Context) : AlarmScheduler {
         }
         saveNext(next.at)
         Log.d(AppConfig.LOG_TAG, "알람 예약: ${next.at} ${next.alarmIds}")
+        schedulePrescan(next.at, tagless = isTaglessAlarm(next.alarmIds.mapNotNull { alarmRepository.get(it)?.tagIds }))
+    }
+
+    /** 알람 시각보다 먼저 비콘을 찾기 시작한다. 시간이 모자라거나 태그 없는 알람이면 알람 시각에 바로 판단한다 */
+    private fun schedulePrescan(alarmAt: Instant, tagless: Boolean) {
+        val prescanAt = alarmAt.minusMillis(AppConfig.BEACON_PRESCAN_MS)
+        if (tagless || !prescanAt.isAfter(Instant.now())) {
+            alarmManager.cancel(prescanIntent())
+            return
+        }
+        try {
+            alarmManager.setExactAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP, prescanAt.toEpochMilli(), prescanIntent(alarmAt.toEpochMilli()),
+            )
+            Log.d(AppConfig.LOG_TAG, "비콘 미리 찾기 예약: $prescanAt")
+        } catch (e: SecurityException) {
+            // 미리 찾기가 없어도 알람 시각에 찾고 울린다
+            Log.e(AppConfig.LOG_TAG, "비콘 미리 찾기 예약 실패", e)
+        }
     }
 
     /** 테스트 카드의 "5초 뒤 알람". 실제 알람 예약과 겹치지 않게 따로 예약한다. TODO(M3 전): 제거 */
@@ -117,6 +138,14 @@ class AndroidAlarmScheduler(context: Context) : AlarmScheduler {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
+    /** [alarmAtMillis]: 찾기를 끝낼 알람 시각. 취소할 때는 없어도 된다(엑스트라는 같은 예약인지 비교할 때 보지 않는다) */
+    private fun prescanIntent(alarmAtMillis: Long = 0L): PendingIntent = PendingIntent.getBroadcast(
+        appContext,
+        REQUEST_PRESCAN,
+        Intent(appContext, AlarmReceiver::class.java).setAction(ACTION_PRESCAN).putExtra(EXTRA_ALARM_AT, alarmAtMillis),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
     private fun testIntent(): PendingIntent = PendingIntent.getBroadcast(
         appContext,
         REQUEST_TEST,
@@ -148,6 +177,10 @@ class AndroidAlarmScheduler(context: Context) : AlarmScheduler {
     companion object {
         /** 울린 알람 ID들(LongArray). 테스트 알람은 빈 배열 */
         const val EXTRA_ALARM_IDS = "alarm_ids"
+        /** 알람 시각 전에 비콘을 미리 찾기 시작하라는 신호(AlarmReceiver, AlarmService) */
+        const val ACTION_PRESCAN = "com.scsa.sleepalarm.action.PRESCAN"
+        /** 미리 찾기를 끝낼 알람 시각(epoch millis) */
+        const val EXTRA_ALARM_AT = "alarm_at"
 
         private const val PREFS_NAME = "alarm"
         private const val KEY_NEXT_ALARM = "next_alarm_at"
@@ -155,5 +188,6 @@ class AndroidAlarmScheduler(context: Context) : AlarmScheduler {
         private const val KEY_BASIC_REASON = "basic_reason"
         private const val REQUEST_ALARM = 0
         private const val REQUEST_TEST = 1
+        private const val REQUEST_PRESCAN = 2
     }
 }
