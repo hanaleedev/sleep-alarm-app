@@ -80,6 +80,11 @@
             android:name=".alarm.AlarmService"
             android:exported="false"
             android:foregroundServiceType="systemExempted" />
+
+        <!-- 목표 취침 알림 (A) -->
+        <receiver
+            android:name=".sleep.BedtimeReminderReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>
