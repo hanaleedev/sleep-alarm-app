@@ -103,7 +103,7 @@ class RoomRepositoriesTest {
     }
 
     @Test
-    fun deletingTagRemovesItFromAlarmsAndDisablesEmptyOnes() = runBlocking {
+    fun deletingTagRemovesItFromAlarmsAndKeepsEmptyOnesAsBasic() = runBlocking {
         tags.register(tag("w1", TagType.WAKE))
         tags.register(tag("w2", TagType.WAKE))
         val onlyW1 = alarms.save(alarm(6, 0, tagIds = setOf("w1")))
@@ -114,8 +114,9 @@ class RoomRepositoriesTest {
 
         assertNull(tags.find("w1"))
         alarms.get(onlyW1)!!.let {
+            // 태그 없는 기본 알람으로 켜진 채 남는다
             assertTrue(it.tagIds.isEmpty())
-            assertFalse(it.enabled)
+            assertTrue(it.enabled)
         }
         alarms.get(both)!!.let {
             assertEquals(setOf("w2"), it.tagIds)

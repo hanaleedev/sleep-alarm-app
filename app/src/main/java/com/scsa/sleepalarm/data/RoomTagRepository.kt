@@ -28,10 +28,9 @@ class RoomTagRepository(private val db: AppDatabase) : TagRepository {
     override suspend fun rename(id: String, alias: String) = tagDao.rename(id, alias)
 
     override suspend fun delete(id: String) {
+        // 알람에서 뺀다. 태그가 하나도 안 남은 알람은 끄기 버튼으로 끄는 기본 알람으로 남는다
         db.withTransaction {
-            val affected = alarmDao.alarmIdsUsing(id)
             alarmDao.removeTag(id)
-            if (affected.isNotEmpty()) alarmDao.disableIfNoTags(affected)
             tagDao.delete(id)
         }
     }

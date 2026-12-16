@@ -31,6 +31,15 @@ fun dismissRule(alarmTagIds: Collection<Set<String>>, registeredWakeIds: Set<Str
     else DismissRule(registeredWakeIds, needAll = false)
 }
 
+/** 태그 없이 설정한 기본 알람이 울렸을 때 알람 화면에 보여 주는 이유 */
+const val TAGLESS_REASON = "태그 없이 설정한 기본 알람이에요."
+
+/**
+ * 울린 알람 중 해제할 태그가 없는 것이 하나라도 있으면 비콘과 관계없이 끄기 버튼으로 끄는 기본 알람이다.
+ * 알람을 하나도 읽지 못했으면(테스트 알람 등) 기본 알람으로 보지 않는다.
+ */
+fun isTaglessAlarm(alarmTagIds: Collection<Set<String>>): Boolean = alarmTagIds.any { it.isEmpty() }
+
 /** 지금까지 찍은 태그([tappedIds])로 알람을 끌 수 있는지 */
 fun isDismissed(tappedIds: Set<String>, rule: DismissRule): Boolean =
     if (rule.needAll) rule.tagIds.isNotEmpty() && tappedIds.containsAll(rule.tagIds)

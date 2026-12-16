@@ -22,7 +22,7 @@ data class Alarm(
     val label: String,
     val enabled: Boolean,
     val soundUri: String?,         // null이면 기본 알람음
-    val tagIds: Set<String>,       // 해제할 기상 태그, 1개 이상
+    val tagIds: Set<String>,       // 해제할 기상 태그. 비어 있으면 끄기 버튼으로 끄는 기본 알람
 )
 
 data class SleepRecord(

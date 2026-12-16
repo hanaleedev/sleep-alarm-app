@@ -149,7 +149,7 @@ fun SettingsTabScreen(onOpenPermissions: () -> Unit, modifier: Modifier = Modifi
             onConfirm = {
                 scope.launch {
                     app.tagRepository.delete(tag.id)
-                    // 태그가 0개가 되어 꺼진 알람의 예약을 지운다
+                    // 태그가 0개가 된 알람은 기본 알람으로 울린다. 예약을 다시 맞춘다
                     app.alarmScheduler.rescheduleAll()
                 }
                 deleteTarget = null
@@ -223,7 +223,12 @@ private fun DeleteDialog(tag: NfcTag, usedBy: List<Alarm>, onConfirm: () -> Unit
                 if (usedBy.isNotEmpty()) {
                     Text("이 태그를 쓰는 알람:")
                     usedBy.forEach { Text("• ${it.timeText()} ${it.label}") }
-                    Text("이 태그만 쓰던 알람은 해제할 태그가 없어 꺼져요.", color = MaterialTheme.colorScheme.error)
+                    if (usedBy.any { it.tagIds == setOf(tag.id) }) {
+                        Text(
+                            "이 태그만 쓰던 알람은 끄기 버튼으로 끄는 기본 알람으로 바뀌어요.",
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
             }
         },

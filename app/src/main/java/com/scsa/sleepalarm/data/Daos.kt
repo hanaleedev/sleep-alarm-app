@@ -69,15 +69,8 @@ interface AlarmDao {
     @Query("DELETE FROM alarm_tag WHERE alarmId = :alarmId")
     suspend fun deleteTagsOf(alarmId: Long)
 
-    @Query("SELECT alarmId FROM alarm_tag WHERE tagId = :tagId")
-    suspend fun alarmIdsUsing(tagId: String): List<Long>
-
     @Query("DELETE FROM alarm_tag WHERE tagId = :tagId")
     suspend fun removeTag(tagId: String)
-
-    /** 주어진 알람 중 남은 태그가 없는 것을 끈다 */
-    @Query("UPDATE alarm SET enabled = 0 WHERE id IN (:ids) AND id NOT IN (SELECT alarmId FROM alarm_tag)")
-    suspend fun disableIfNoTags(ids: List<Long>)
 }
 
 @Dao

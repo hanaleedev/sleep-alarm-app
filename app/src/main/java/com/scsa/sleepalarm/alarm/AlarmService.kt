@@ -79,16 +79,27 @@ class AlarmService : Service() {
     /**
      * 비콘을 한 번 스캔한 뒤 항상 울린다. 비콘이 잡히면 기상 태그로만 끄고,
      * 안 잡히거나 블루투스·위치가 꺼져 확인할 수 없으면 끄기 버튼이 있는 기본 알람으로 울린다.
+     * 태그 없이 설정한 알람이면 비콘을 보지 않고 바로 기본 알람으로 울린다.
      */
     private suspend fun checkHomeThenRing(app: SleepAlarmApp) {
-        val beacon = app.homeBeacon
-        val check = runCatching { beacon.check() }
-            .onFailure { Log.e(AppConfig.LOG_TAG, "집 확인 실패", it) }
-            .getOrDefault(HomeCheck.UNKNOWN)
-        checking = false
+        val tagless = runCatching {
+            isTaglessAlarm(app.alarmScheduler.ringingAlarmIds.mapNotNull { app.alarmRepository.get(it)?.tagIds })
+        }.onFailure { Log.e(AppConfig.LOG_TAG, "울린 알람 읽기 실패", it) }
+            .getOrDefault(false)
 
-        val reason = if (needsTag(check)) null else basicReason(check, beacon.problem())
-        Log.d(AppConfig.LOG_TAG, "집 확인 $check → ${reason ?: "태그로만 해제"}")
+        val reason = if (tagless) {
+            checking = false
+            Log.d(AppConfig.LOG_TAG, "태그 없는 기본 알람 → 집 확인 생략")
+            TAGLESS_REASON
+        } else {
+            val beacon = app.homeBeacon
+            val check = runCatching { beacon.check() }
+                .onFailure { Log.e(AppConfig.LOG_TAG, "집 확인 실패", it) }
+                .getOrDefault(HomeCheck.UNKNOWN)
+            checking = false
+            (if (needsTag(check)) null else basicReason(check, beacon.problem()))
+                .also { Log.d(AppConfig.LOG_TAG, "집 확인 $check → ${it ?: "태그로만 해제"}") }
+        }
         // 알람 화면이 RINGING을 보고 뜨므로 해제 방식을 먼저 저장한다
         runCatching { app.alarmScheduler.basicReason = reason }
             .onFailure { Log.e(AppConfig.LOG_TAG, "해제 방식 저장 실패", it) }
