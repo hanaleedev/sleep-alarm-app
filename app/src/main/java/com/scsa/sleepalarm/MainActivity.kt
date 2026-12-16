@@ -14,6 +14,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.scsa.sleepalarm.alarm.AlarmActivity
 import com.scsa.sleepalarm.core.SleepState
@@ -22,16 +25,9 @@ import com.scsa.sleepalarm.ui.MainScreen
 import com.scsa.sleepalarm.ui.permission.PermissionScreen
 import com.scsa.sleepalarm.ui.permission.allPermissionsGranted
 import com.scsa.sleepalarm.ui.theme.SleepAlarmTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
-
-    override fun onResume() {
-        super.onResume()
-        // 알람이 울리는 중에 앱을 열면 알람 화면으로 보낸다
-        if ((application as SleepAlarmApp).stateStore.state.value == SleepState.RINGING) {
-            startActivity(Intent(this, AlarmActivity::class.java))
-        }
-    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -49,6 +45,18 @@ class MainActivity : ComponentActivity() {
         val app = application as SleepAlarmApp
         // 회전 등으로 다시 만들어질 때는 같은 태그를 다시 처리하지 않는다
         if (savedInstanceState == null) handleNfcIntent(intent)
+
+        // 앱이 보이는 동안 알람이 울리면(또는 울리는 중에 앱을 열면) 알람 화면으로 보낸다.
+        // 폰을 사용 중이면 전체 화면 알림이 헤드업 알림으로만 뜨므로 여기서 직접 띄운다
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                app.stateStore.state.collect { state ->
+                    if (state == SleepState.RINGING) {
+                        startActivity(Intent(this@MainActivity, AlarmActivity::class.java))
+                    }
+                }
+            }
+        }
 
         setContent {
             SleepAlarmTheme {
