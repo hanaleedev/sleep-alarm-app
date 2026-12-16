@@ -18,6 +18,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import com.scsa.sleepalarm.R
 import com.scsa.sleepalarm.SleepAlarmApp
@@ -76,34 +77,12 @@ class AlarmService : Service() {
         } else {
             0
         }
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), type)
-    }
-
-    private fun buildNotification(): Notification {
-        val manager = getSystemService(NotificationManager::class.java)
-        val channel = NotificationChannel(CHANNEL_ID, "알람", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "기상 알람이 울릴 때 표시됩니다."
-            setSound(null, null) // 소리는 MediaPlayer로 직접 재생한다
-        }
-        manager.createNotificationChannel(channel)
-
-        // 잠금 화면이거나 화면이 꺼져 있으면 전체 화면으로, 사용 중이면 헤드업 알림으로 뜬다
-        val openAlarm = PendingIntent.getActivity(
-            this, 0,
-            Intent(this, AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        ServiceCompat.startForeground(
+            this,
+            NOTIFICATION_ID,
+            buildAlarmNotification(this, "일어날 시간이에요. 기상 태그를 찍어 주세요."),
+            type,
         )
-
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("기상 알람")
-            .setContentText("일어날 시간이에요. 기상 태그를 찍어 주세요.")
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setOngoing(true)
-            .setContentIntent(openAlarm)
-            .setFullScreenIntent(openAlarm, true)
-            .build()
     }
 
     /** 울린 알람 중 알람음을 고른 첫 알람의 URI. 없으면 null(기본 알람음) */
@@ -174,14 +153,57 @@ class AlarmService : Service() {
     companion object {
         private const val CHANNEL_ID = "alarm"
         private const val NOTIFICATION_ID = 1001
+        private const val REMINDER_ID = 1002
         /** 해제하지 않아도 1시간 뒤에는 wake lock을 놓는다 */
         private const val WAKE_LOCK_TIMEOUT_MS = 60 * 60_000L
         /** 고른 알람음을 읽는 데 이보다 오래 걸리면 기본 알람음으로 울린다 */
         private const val SOUND_LOOKUP_TIMEOUT_MS = 2_000L
 
-        /** 소리를 끄고 알림을 없어다. 상태 변경과 기록은 AlarmDismisser가 맡는다. */
+        /** 소리를 끄고 알림을 없앤다. 상태 변경과 기록은 AlarmDismisser가 맡는다. */
         fun stop(context: Context) {
+            cancelReminder(context)
             context.stopService(Intent(context, AlarmService::class.java))
+        }
+
+        /**
+         * 알람 화면이 뒤로 갔을 때(홈 버튼 등) 새 전체 화면 알림을 띄워 돌아오게 한다.
+         * 화면이 꺼져 있거나 잠겨 있으면 알람 화면이 바로 뜨고, 사용 중이면 화면 위쪽 알림으로 뜬다.
+         */
+        fun showReminder(context: Context) {
+            if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.cancel(REMINDER_ID)  // 새 알림으로 올려야 다시 뜬다
+            manager.notify(REMINDER_ID, buildAlarmNotification(context, "알람이 아직 울리고 있어요. 눌러서 돌아가세요."))
+        }
+
+        fun cancelReminder(context: Context) {
+            context.getSystemService(NotificationManager::class.java).cancel(REMINDER_ID)
+        }
+
+        private fun buildAlarmNotification(context: Context, text: String): Notification {
+            val channel = NotificationChannel(CHANNEL_ID, "알람", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "기상 알람이 울릴 때 표시됩니다."
+                setSound(null, null) // 소리는 MediaPlayer로 직접 재생한다
+            }
+            context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+
+            // 잠금 화면이거나 화면이 꺼져 있으면 전체 화면으로, 사용 중이면 헤드업 알림으로 뜬다
+            val openAlarm = PendingIntent.getActivity(
+                context, 0,
+                Intent(context, AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+
+            return NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setContentTitle("기상 알람")
+                .setContentText(text)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setOngoing(true)
+                .setContentIntent(openAlarm)
+                .setFullScreenIntent(openAlarm, true)
+                .build()
         }
     }
 }

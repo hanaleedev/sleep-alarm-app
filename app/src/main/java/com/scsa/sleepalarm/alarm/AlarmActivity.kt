@@ -69,6 +69,9 @@ class AlarmActivity : ComponentActivity() {
     private var tagMessage by mutableStateOf<String?>(null)
     private var ringInfo by mutableStateOf<RingInfo?>(null)
 
+    /** 잠금 해제 창은 화면이 처음 뜬 때 한 번만 자동으로 띄운다 */
+    private var unlockRequested = false
+
     /** 울린 알람의 레이블과 끌 수 있는 태그. 태그를 찍었을 때 다 읽혔을 때까지 기다린다 */
     private lateinit var ringInfoLoad: Deferred<RingInfo>
 
@@ -115,9 +118,27 @@ class AlarmActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        AlarmService.cancelReminder(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // 홈 버튼 등으로 화면이 뒤로 가면 돌아오도록 알림을 다시 띄운다. 소리는 계속 난다
+        if (!isChangingConfigurations && app.stateStore.state.value == SleepState.RINGING) {
+            AlarmService.showReminder(this)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        // 잠금 상태에서는 NFC가 안 읽힐 수 있어 처음 한 번은 잠금 해제 창을 바로 띄운다
+        if (locked && !unlockRequested) {
+            unlockRequested = true
+            requestUnlock()
+        }
         val adapter = nfcAdapter
         nfcStatus = when {
             adapter == null -> NfcStatus.UNSUPPORTED

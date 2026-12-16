@@ -84,6 +84,7 @@ fun AlarmTabScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
         ) {
+            item { AlarmWarnings(scheduler = scheduler, modifier = Modifier.padding(bottom = 8.dp)) }
             // TODO(B8): 집 확인이 켜져 있는데 블루투스·위치가 꺼져 있거나 권한이 없으면 경고 카드
 
             if (!hasWakeTag) {
