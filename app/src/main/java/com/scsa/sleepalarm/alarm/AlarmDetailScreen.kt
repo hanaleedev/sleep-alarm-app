@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -45,6 +47,7 @@ import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.scsa.sleepalarm.SleepAlarmApp
 import com.scsa.sleepalarm.core.Alarm
+import com.scsa.sleepalarm.core.NfcTag
 import com.scsa.sleepalarm.core.TagType
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
@@ -57,9 +60,7 @@ private val AM_PM_ITEMS = listOf("AM", "PM")
 
 /**
  * 알람 상세 (B, F3). [alarmId]가 0이면 새 알람.
- * 시각(휠), 반복 요일(월~일 복수 선택), 레이블, 알람음을 고른다.
- *
- * TODO(B4): 기상 태그 선택 팝업(1개 이상 필수). 지금은 기존 태그 또는 첫 번째 기상 태그를 쓴다.
+ * 시각(휠), 반복 요일(월~일 복수 선택), 레이블, 알람음, 해제할 기상 태그(1개 이상 필수)를 고른다.
  */
 @Composable
 fun AlarmDetailScreen(alarmId: Long, onClose: () -> Unit, modifier: Modifier = Modifier) {
@@ -99,8 +100,10 @@ private fun AlarmEditor(initial: Alarm, isNew: Boolean, onClose: () -> Unit, mod
 
     val tags by remember { app.tagRepository.tags() }.collectAsStateWithLifecycle(initialValue = emptyList())
     val wakeTags = tags.filter { it.type == TagType.WAKE }
-    // TODO(B4): 사용자가 고른 태그로 바꾼다
-    val tagIds = initial.tagIds.ifEmpty { wakeTags.take(1).map { it.id }.toSet() }
+    var chosenTagIds by remember { mutableStateOf(initial.tagIds) }
+    var showTagDialog by remember { mutableStateOf(false) }
+    // 지워진 태그는 빼고 등록된 기상 태그만 저장한다
+    val tagIds = chosenTagIds.filter { id -> wakeTags.any { it.id == id } }.toSet()
     val canSave = tagIds.isNotEmpty()
 
     val soundPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -188,10 +191,27 @@ private fun AlarmEditor(initial: Alarm, isNew: Boolean, onClose: () -> Unit, mod
         HorizontalDivider()
         SettingRow(
             title = "해제할 태그",
-            value = wakeTags.filter { it.id in tagIds }.joinToString { it.alias }.ifEmpty { "없음" },
-            onClick = null,  // TODO(B4): 태그 선택 팝업
+            value = wakeTags.filter { it.id in tagIds }.joinToString { it.alias }.ifEmpty { "선택하세요" },
+            onClick = { showTagDialog = true },
+            valueIsError = tagIds.isEmpty(),
         )
         HorizontalDivider()
+        if (tagIds.isEmpty()) {
+            Text(
+                "알람을 끌 기상 태그를 1개 이상 골라야 저장할 수 있어요.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        if (showTagDialog) {
+            TagPickerDialog(
+                tags = wakeTags,
+                initialSelection = tagIds,
+                onConfirm = { chosenTagIds = it; showTagDialog = false },
+                onDismiss = { showTagDialog = false },
+            )
+        }
 
         if (!isNew) {
             OutlinedButton(
@@ -237,8 +257,48 @@ private fun DaySelector(selected: Set<DayOfWeek>, onToggle: (DayOfWeek) -> Unit)
     }
 }
 
+/** 기상 태그 여러 개 선택 팝업. 확인을 눌러야 반영된다. */
 @Composable
-private fun SettingRow(title: String, value: String, onClick: (() -> Unit)?) {
+private fun TagPickerDialog(
+    tags: List<NfcTag>,
+    initialSelection: Set<String>,
+    onConfirm: (Set<String>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var selection by remember { mutableStateOf(initialSelection) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("해제할 태그") },
+        text = {
+            if (tags.isEmpty()) {
+                Text("등록된 기상 태그가 없어요. 설정에서 먼저 등록하세요.")
+            } else {
+                Column {
+                    tags.forEach { tag ->
+                        val checked = tag.id in selection
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selection = if (checked) selection - tag.id else selection + tag.id }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = checked, onCheckedChange = null)
+                            Text(tag.alias, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(selection) }, enabled = selection.isNotEmpty()) { Text("확인") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
+    )
+}
+
+@Composable
+private fun SettingRow(title: String, value: String, onClick: (() -> Unit)?, valueIsError: Boolean = false) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -247,7 +307,11 @@ private fun SettingRow(title: String, value: String, onClick: (() -> Unit)?) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (valueIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         if (onClick != null) Text("  >", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
