@@ -13,6 +13,11 @@ import android.location.LocationManager
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.scsa.sleepalarm.core.AppConfig
+import com.scsa.sleepalarm.core.BeaconConfig
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.UUID
 import com.scsa.sleepalarm.core.BeaconProblem
 import com.scsa.sleepalarm.core.HomeBeacon
 import com.scsa.sleepalarm.core.HomeCheck
@@ -27,22 +32,65 @@ import kotlin.coroutines.resume
 class AndroidHomeBeacon(context: Context) : HomeBeacon {
 
     private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    override fun problem(): BeaconProblem? = appContext.beaconProblem(background = true)
+    private val _beacon = MutableStateFlow(loadBeacon())
+    override val beacon: StateFlow<BeaconConfig?> = _beacon.asStateFlow()
+
+    override fun register(config: BeaconConfig) {
+        prefs.edit()
+            .putString(KEY_MAC, config.mac)
+            .putString(KEY_UUID, config.uuid)
+            .putInt(KEY_MAJOR, config.major ?: -1)
+            .putInt(KEY_MINOR, config.minor ?: -1)
+            .apply()
+        _beacon.value = config
+        Log.d(AppConfig.LOG_TAG, "비콘 등록: $config")
+    }
+
+    override fun unregister() {
+        prefs.edit().clear().apply()
+        _beacon.value = null
+        Log.d(AppConfig.LOG_TAG, "비콘 등록 해제")
+    }
+
+    private fun loadBeacon(): BeaconConfig? {
+        val mac = prefs.getString(KEY_MAC, null) ?: return null
+        return BeaconConfig(
+            mac = mac,
+            uuid = prefs.getString(KEY_UUID, null),
+            major = prefs.getInt(KEY_MAJOR, -1).takeIf { it >= 0 },
+            minor = prefs.getInt(KEY_MINOR, -1).takeIf { it >= 0 },
+        )
+    }
+
+    override fun problem(): BeaconProblem? = when {
+        _beacon.value == null -> BeaconProblem.NOT_REGISTERED
+        else -> appContext.beaconProblem(background = true)
+    }
 
     override suspend fun check(): HomeCheck {
         problem()?.let {
             Log.w(AppConfig.LOG_TAG, "집 확인 불가: $it")
             return HomeCheck.UNKNOWN
         }
+        val config = _beacon.value ?: return HomeCheck.UNKNOWN
         val scanner = appContext.bluetoothScanner() ?: return HomeCheck.UNKNOWN
-        val result = withTimeoutOrNull(AppConfig.BEACON_SCAN_TIMEOUT_MS) { scanUntilFound(appContext, scanner) }
+        val result = withTimeoutOrNull(AppConfig.BEACON_SCAN_TIMEOUT_MS) { scanUntilFound(appContext, scanner, config) }
         Log.d(AppConfig.LOG_TAG, "집 확인 결과: ${result ?: "시간 안에 못 찾음"}")
         return when (result) {
             null -> HomeCheck.AWAY
             is BeaconScanResult.Found -> HomeCheck.HOME
             BeaconScanResult.Failed -> HomeCheck.UNKNOWN
         }
+    }
+
+    private companion object {
+        const val PREFS_NAME = "beacon"
+        const val KEY_MAC = "mac"
+        const val KEY_UUID = "uuid"
+        const val KEY_MAJOR = "major"
+        const val KEY_MINOR = "minor"
     }
 }
 
@@ -55,14 +103,14 @@ sealed interface BeaconScanResult {
  * 대상 비콘이 처음 잡힐 때까지 스캔한다. 끝나거나 취소되면 스캔을 멈춘다.
  * 시간 제한은 호출하는 쪽이 withTimeoutOrNull로 건다. 비콘 연결 화면(B9)에서도 쓴다.
  */
-suspend fun scanUntilFound(context: Context, scanner: BluetoothLeScanner): BeaconScanResult {
+suspend fun scanUntilFound(context: Context, scanner: BluetoothLeScanner, config: BeaconConfig): BeaconScanResult {
     var callback: ScanCallback? = null
     try {
         return suspendCancellableCoroutine { cont ->
             val cb = object : ScanCallback() {
                 override fun onScanResult(callbackType: Int, result: ScanResult) {
                     val data = result.scanRecord?.getManufacturerSpecificData(IBeaconParser.APPLE_COMPANY_ID)
-                    if (IBeaconParser.parseTarget(data) != null && cont.isActive) {
+                    if (IBeaconParser.matches(data, config) && cont.isActive) {
                         cont.resume(BeaconScanResult.Found(result.rssi))
                     }
                 }
@@ -73,7 +121,38 @@ suspend fun scanUntilFound(context: Context, scanner: BluetoothLeScanner): Beaco
                 }
             }
             callback = cb
-            if (!startScan(context, scanner, cb) && cont.isActive) cont.resume(BeaconScanResult.Failed)
+            if (!startScan(context, scanner, listOf(beaconFilter(config)), cb) && cont.isActive) {
+                cont.resume(BeaconScanResult.Failed)
+            }
+        }
+    } finally {
+        callback?.let { stopScan(context, scanner, it) }
+    }
+}
+
+/**
+ * 비콘 연결 화면에서 주변 iBeacon을 찾는다. 찾을 때마다 [onFound]를 부른다.
+ * 취소될 때까지 스캔하고, 시작하지 못하거나 스캔이 실패하면 false를 돌려준다.
+ * 화면이 켜진 상태에서만 쓰므로 필터 없이 스캔한다.
+ */
+suspend fun scanNearby(context: Context, scanner: BluetoothLeScanner, onFound: (NearbyBeacon) -> Unit): Boolean {
+    var callback: ScanCallback? = null
+    try {
+        return suspendCancellableCoroutine { cont ->
+            val cb = object : ScanCallback() {
+                override fun onScanResult(callbackType: Int, result: ScanResult) {
+                    val data = result.scanRecord?.getManufacturerSpecificData(IBeaconParser.APPLE_COMPANY_ID)
+                    val beacon = IBeaconParser.parse(data) ?: return
+                    onFound(NearbyBeacon(result.device.address, beacon, result.rssi))
+                }
+
+                override fun onScanFailed(errorCode: Int) {
+                    Log.w(AppConfig.LOG_TAG, "주변 비콘 검색 실패: $errorCode")
+                    if (cont.isActive) cont.resume(false)
+                }
+            }
+            callback = cb
+            if (!startScan(context, scanner, emptyList(), cb) && cont.isActive) cont.resume(false)
         }
     } finally {
         callback?.let { stopScan(context, scanner, it) }
@@ -107,22 +186,31 @@ private fun hasScanPermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) ==
         PackageManager.PERMISSION_GRANTED
 
-private fun startScan(context: Context, scanner: BluetoothLeScanner, callback: ScanCallback): Boolean {
+/**
+ * MAC으로 거르고, UUID를 등록했으면 iBeacon 값까지 거른다(모든 조건 AND).
+ * 필터가 있어야 화면이 꺼져도 결과가 온다
+ */
+private fun beaconFilter(config: BeaconConfig): ScanFilter =
+    ScanFilter.Builder()
+        .setDeviceAddress(config.mac)
+        .apply {
+            config.uuid?.let { uuid ->
+                setManufacturerData(
+                    IBeaconParser.APPLE_COMPANY_ID,
+                    IBeaconParser.filterData(UUID.fromString(uuid), config.major, config.minor),
+                    IBeaconParser.filterMask(config.major != null, config.minor != null),
+                )
+            }
+        }
+        .build()
+
+private fun startScan(context: Context, scanner: BluetoothLeScanner, filters: List<ScanFilter>, callback: ScanCallback): Boolean {
     if (!hasScanPermission(context)) return false
     return try {
-        // 같은 값을 방송하는 다른 비콘이 있어 MAC까지 함께 거른다(모든 조건 AND)
-        val filter = ScanFilter.Builder()
-            .setDeviceAddress(AppConfig.BEACON_MAC)
-            .setManufacturerData(
-                IBeaconParser.APPLE_COMPANY_ID,
-                IBeaconParser.filterData(),
-                IBeaconParser.filterMask(),
-            )
-            .build()
         val settings = ScanSettings.Builder()
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build()
-        scanner.startScan(listOf(filter), settings, callback)
+        scanner.startScan(filters, settings, callback)
         Log.d(AppConfig.LOG_TAG, "비콘 스캔 시작")
         true
     } catch (e: SecurityException) {

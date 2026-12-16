@@ -34,10 +34,12 @@ enum class MainTab(val label: String, @param:DrawableRes val icon: Int) {
 @Composable
 fun MainScreen(
     scheduler: AndroidAlarmScheduler,
-    onOpenPermissions: () -> Unit,
     modifier: Modifier = Modifier,
+    startInSettings: Boolean = false,
 ) {
-    var tab by rememberSaveable { mutableStateOf(MainTab.ALARM) }
+    var tab by rememberSaveable { mutableStateOf(if (startInSettings) MainTab.SETTINGS else MainTab.ALARM) }
+    // 알람 탭의 "비콘 등록하러 가기"로 설정 탭에 가면 비콘 연결 화면을 바로 연다
+    var openBeacon by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -46,7 +48,10 @@ fun MainScreen(
                 MainTab.entries.forEach { item ->
                     NavigationBarItem(
                         selected = tab == item,
-                        onClick = { tab = item },
+                        onClick = {
+                            openBeacon = false
+                            tab = item
+                        },
                         icon = { Icon(painterResource(item.icon), contentDescription = null) },
                         label = { Text(item.label) },
                     )
@@ -60,11 +65,17 @@ fun MainScreen(
         when (tab) {
             MainTab.ALARM -> AlarmTabScreen(
                 scheduler = scheduler,
-                onOpenSettings = { tab = MainTab.SETTINGS },
+                onOpenSettings = {
+                    openBeacon = true
+                    tab = MainTab.SETTINGS
+                },
                 modifier = content,
             )
             MainTab.SLEEP -> SleepTabScreen(modifier = content)
-            MainTab.SETTINGS -> SettingsTabScreen(onOpenPermissions = onOpenPermissions, modifier = content)
+            MainTab.SETTINGS -> SettingsTabScreen(
+                startWithBeacon = openBeacon,
+                modifier = content,
+            )
         }
     }
 }

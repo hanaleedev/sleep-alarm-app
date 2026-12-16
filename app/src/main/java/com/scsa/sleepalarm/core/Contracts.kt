@@ -83,11 +83,26 @@ interface AlarmScheduler {
 /** 알람 시각의 집 확인 결과(PRD F11). HOME일 때만 울린다. */
 enum class HomeCheck { HOME, AWAY, UNKNOWN }
 
-/** 비콘을 스캔할 수 없는 이유. 이 상태에서는 UNKNOWN이라 알람이 울리지 않는다. */
-enum class BeaconProblem { NOT_SUPPORTED, NO_PERMISSION, NO_BACKGROUND_LOCATION, BLUETOOTH_OFF, LOCATION_OFF }
+/** 비콘을 스캔할 수 없는 이유. 이 상태에서는 UNKNOWN이라 기본 알람(끄기 버튼)으로 울린다. */
+enum class BeaconProblem { NOT_SUPPORTED, NOT_REGISTERED, NO_PERMISSION, NO_BACKGROUND_LOCATION, BLUETOOTH_OFF, LOCATION_OFF }
 
-/** B 구현. 집 안 비콘으로 집에 있는지 확인한다. 알람은 항상 비콘이 잡힐 때만 울린다(끌 수 없음). */
+/**
+ * 등록한 집 비콘. MAC은 필수(대문자, `AA:BB:CC:DD:EE:FF`).
+ * UUID·Major·Minor는 선택이며, 넣으면 iBeacon 값까지 맞아야 인정한다. Major·Minor는 UUID가 있을 때만 쓴다.
+ */
+data class BeaconConfig(
+    val mac: String,
+    val uuid: String? = null,      // 소문자 8-4-4-4-12
+    val major: Int? = null,        // 0~65535
+    val minor: Int? = null,        // 0~65535
+)
+
+/** B 구현. 집 안 비콘으로 집에 있는지 확인한다. 비콘이 안 잡히면 기본 알람으로 울린다. */
 interface HomeBeacon {
+    /** 등록한 비콘. 없으면 null (SharedPreferences) */
+    val beacon: StateFlow<BeaconConfig?>
+    fun register(config: BeaconConfig)
+    fun unregister()
     /** 알람 시각(백그라운드)에 스캔할 수 없는 이유. 스캔할 수 있으면 null */
     fun problem(): BeaconProblem?
     /** 최대 BEACON_SCAN_TIMEOUT_MS 스캔한다. 잡히면 즉시 HOME */

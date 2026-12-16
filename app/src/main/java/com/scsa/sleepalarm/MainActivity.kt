@@ -3,7 +3,6 @@ package com.scsa.sleepalarm
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,10 +20,12 @@ import com.scsa.sleepalarm.alarm.AlarmActivity
 import com.scsa.sleepalarm.core.SleepState
 import com.scsa.sleepalarm.nfc.BedTagHandler
 import com.scsa.sleepalarm.ui.MainScreen
-import com.scsa.sleepalarm.ui.permission.PermissionScreen
 import com.scsa.sleepalarm.ui.permission.PermissionIntroScreen
 import com.scsa.sleepalarm.ui.permission.permissionIntroDone
 import com.scsa.sleepalarm.ui.theme.SleepAlarmTheme
+import com.scsa.sleepalarm.ui.tutorial.TutorialScreen
+import com.scsa.sleepalarm.ui.tutorial.markTutorialDone
+import com.scsa.sleepalarm.ui.tutorial.tutorialDone
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -60,11 +61,30 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             SleepAlarmTheme {
-                // 맨 처음 실행 때만 권한 안내를 보여 준다. 이후에는 설정 탭에서 권한 화면을 연다
+                // 맨 처음 실행 때만 튜토리얼 → 권한 안내를 보여 준다. 이후에는 설정 탭에서 다시 연다
+                var showTutorial by rememberSaveable { mutableStateOf(!tutorialDone()) }
                 var showIntro by rememberSaveable { mutableStateOf(!permissionIntroDone()) }
-                var showPermissions by rememberSaveable { mutableStateOf(false) }
+                // 튜토리얼의 "설정하러 가기"를 누르면 설정 탭에서 시작한다
+                var startInSettings by rememberSaveable { mutableStateOf(false) }
 
-                if (showIntro) {
+                if (showTutorial) {
+                    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                        TutorialScreen(
+                            onSkip = {
+                                markTutorialDone()
+                                showTutorial = false
+                            },
+                            onGoToSettings = {
+                                markTutorialDone()
+                                startInSettings = true
+                                showTutorial = false
+                            },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding),
+                        )
+                    }
+                } else if (showIntro) {
                     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                         PermissionIntroScreen(
                             onDone = { showIntro = false },
@@ -73,20 +93,10 @@ class MainActivity : ComponentActivity() {
                                 .padding(innerPadding),
                         )
                     }
-                } else if (showPermissions) {
-                    BackHandler { showPermissions = false }
-                    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                        PermissionScreen(
-                            onDone = { showPermissions = false },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(innerPadding),
-                        )
-                    }
                 } else {
                     MainScreen(
                         scheduler = app.alarmScheduler,
-                        onOpenPermissions = { showPermissions = true },
+                        startInSettings = startInSettings,
                     )
                 }
             }

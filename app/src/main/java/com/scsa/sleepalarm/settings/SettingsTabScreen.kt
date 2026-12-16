@@ -15,8 +15,10 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,60 +34,125 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.scsa.sleepalarm.SleepAlarmApp
+import android.Manifest
+import androidx.activity.compose.BackHandler
 import com.scsa.sleepalarm.beacon.BeaconSettingsScreen
+import com.scsa.sleepalarm.ui.SubScreenHeader
+import com.scsa.sleepalarm.ui.permission.PermissionScreen
+import com.scsa.sleepalarm.ui.permission.allPermissionsGranted
+import com.scsa.sleepalarm.ui.permission.isGranted
+import com.scsa.sleepalarm.ui.tutorial.TutorialScreen
+import com.scsa.sleepalarm.R
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.painterResource
 import com.scsa.sleepalarm.core.Alarm
 import com.scsa.sleepalarm.core.NfcTag
 import com.scsa.sleepalarm.core.TagType
 import kotlinx.coroutines.launch
 
-/** 설정 탭 (A): 계정 표시, NFC 태그 목록·등록, 비콘 연결 항목, 권한 확인. */
+/** 설정 탭에서 여는 하위 화면 */
+private enum class SettingsPage { MAIN, NFC, BEACON, PERMISSION, TUTORIAL }
+
+/** 설정 탭 (A): NFC 태그 연결, 비콘 연결, 권한 설정 항목. 누르면 각 화면을 연다. */
 @Composable
-fun SettingsTabScreen(onOpenPermissions: () -> Unit, modifier: Modifier = Modifier) {
+fun SettingsTabScreen(
+    modifier: Modifier = Modifier,
+    startWithBeacon: Boolean = false,
+) {
     val context = LocalContext.current
     val app = context.applicationContext as SleepAlarmApp
     val scope = rememberCoroutineScope()
 
-    val tags by remember { app.tagRepository.tags() }.collectAsStateWithLifecycle(emptyList())
+    // 불러오기 전(null)에는 "태그 없음"을 보여 주지 않는다
+    val loadedTags by remember { app.tagRepository.tags() }.collectAsStateWithLifecycle<List<NfcTag>?>(null)
+    val tags = loadedTags.orEmpty()
     val alarms by remember { app.alarmRepository.alarms() }.collectAsStateWithLifecycle(emptyList())
     val bedTag = tags.firstOrNull { it.type == TagType.BED }
     val wakeTags = tags.filter { it.type == TagType.WAKE }
+    val beacon by app.homeBeacon.beacon.collectAsState()
 
+    var page by rememberSaveable {
+        mutableStateOf(if (startWithBeacon) SettingsPage.BEACON else SettingsPage.MAIN)
+    }
     var registering by rememberSaveable { mutableStateOf(false) }
-    var showBeacon by rememberSaveable { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<NfcTag?>(null) }
     var deleteTarget by remember { mutableStateOf<NfcTag?>(null) }
 
-    if (registering) {
-        TagRegisterScreen(
-            tags = app.tagRepository,
-            hasBedTag = bedTag != null,
-            onDone = { registering = false },
-            modifier = modifier,
-        )
-        return
-    }
+    when (page) {
+        SettingsPage.MAIN -> Column(
+            modifier = modifier
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text("설정", style = MaterialTheme.typography.headlineMedium)
 
-    if (showBeacon) {
-        BeaconSettingsScreen(onBack = { showBeacon = false }, modifier = modifier)
-        return
-    }
+            // 알람을 끄는 기상 태그가 없으면 미등록으로 본다. 불러오기 전에는 표시하지 않는다
+            SettingsEntry(
+                "NFC 태그 연결",
+                onClick = { page = SettingsPage.NFC },
+                unregistered = loadedTags != null && wakeTags.isEmpty(),
+            ) {
+                if (loadedTags != null) Text("침대 ${if (bedTag != null) 1 else 0}개 · 기상 ${wakeTags.size}개")
+            }
 
-    Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text("설정", style = MaterialTheme.typography.headlineMedium)
+            SettingsEntry(
+                "비콘 연결",
+                onClick = { page = SettingsPage.BEACON },
+                unregistered = beacon == null,
+            ) {
+                beacon?.let { Text(it.mac) }
+            }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
+            SettingsEntry("권한 설정", onClick = { page = SettingsPage.PERMISSION }) {
+                val granted = context.allPermissionsGranted() &&
+                    context.isGranted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                if (granted) {
+                    Text("모두 허용됨")
+                } else {
+                    Text("허용 필요", color = MaterialTheme.colorScheme.error)
+                }
+            }
+
+            SettingsEntry("사용 튜토리얼", onClick = { page = SettingsPage.TUTORIAL }) {
+                Text("앱 사용법 다시 보기")
+            }
+        }
+
+        SettingsPage.TUTORIAL -> {
+            BackHandler { page = SettingsPage.MAIN }
+            TutorialScreen(
+                onSkip = { page = SettingsPage.MAIN },
+                onGoToSettings = { page = SettingsPage.MAIN },
+                modifier = modifier,
+            )
+        }
+
+        SettingsPage.BEACON -> BeaconSettingsScreen(onBack = { page = SettingsPage.MAIN }, modifier = modifier)
+
+        SettingsPage.PERMISSION -> PermissionScreen(onBack = { page = SettingsPage.MAIN }, modifier = modifier)
+
+        SettingsPage.NFC -> if (registering) {
+            TagRegisterScreen(
+                tags = app.tagRepository,
+                hasBedTag = bedTag != null,
+                onDone = { registering = false },
+                modifier = modifier,
+            )
+        } else Column(
+            modifier = modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            BackHandler { page = SettingsPage.MAIN }
+            SubScreenHeader("NFC 태그 연결") { page = SettingsPage.MAIN }
+
+            Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(vertical = 8.dp)) {
-                Text(
-                    "NFC 태그",
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-
                 SectionTitle("침대 태그")
                 if (bedTag != null) {
                     TagRow(bedTag, onRename = { renameTarget = bedTag }, onDelete = { deleteTarget = bedTag })
@@ -117,17 +184,7 @@ fun SettingsTabScreen(onOpenPermissions: () -> Unit, modifier: Modifier = Modifi
                         .padding(16.dp),
                 ) { Text("태그 등록") }
             }
-        }
-
-        Card(modifier = Modifier.fillMaxWidth()) {
-            ListItem(
-                headlineContent = { Text("비콘 연결") },
-                modifier = Modifier.clickable { showBeacon = true },
-            )
-        }
-
-        OutlinedButton(onClick = onOpenPermissions, modifier = Modifier.fillMaxWidth()) {
-            Text("권한 및 기기 설정 확인")
+            }
         }
     }
 
@@ -159,6 +216,49 @@ fun SettingsTabScreen(onOpenPermissions: () -> Unit, modifier: Modifier = Modifi
     }
 }
 
+/** 미등록 표시용 노란색 */
+private val WarningYellow = Color(0xFFFFC107)
+
+/**
+ * 설정 첫 화면의 항목: 제목, 현재 상태, 오른쪽 › 표시. 누르면 하위 화면을 연다.
+ * [unregistered]면 오른쪽에 노란 경고 세모와 "미등록"을 보여 준다.
+ */
+@Composable
+private fun SettingsEntry(
+    title: String,
+    onClick: () -> Unit,
+    unregistered: Boolean = false,
+    status: @Composable () -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        ListItem(
+            headlineContent = { Text(title, style = MaterialTheme.typography.titleLarge) },
+            supportingContent = status,
+            trailingContent = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (unregistered) {
+                        Icon(
+                            painterResource(R.drawable.ic_warning),
+                            contentDescription = null,
+                            tint = WarningYellow,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            "미등록",
+                            color = WarningYellow,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(start = 4.dp, end = 12.dp),
+                        )
+                    }
+                    Text("›", style = MaterialTheme.typography.headlineMedium)
+                }
+            },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            modifier = Modifier.clickable(onClick = onClick),
+        )
+    }
+}
+
 @Composable
 private fun SectionTitle(text: String) {
     Text(
@@ -176,6 +276,7 @@ private fun TagRow(tag: NfcTag, onRename: () -> Unit, onDelete: () -> Unit) {
         ListItem(
             headlineContent = { Text(tag.alias) },
             supportingContent = { Text(tag.type.label()) },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             modifier = Modifier.clickable { menuOpen = true },
         )
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
