@@ -3,27 +3,22 @@ package com.scsa.sleepalarm
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.scsa.sleepalarm.alarm.AlarmActivity
-import com.scsa.sleepalarm.alarm.AlarmSettingsSection
 import com.scsa.sleepalarm.core.SleepState
 import com.scsa.sleepalarm.nfc.BedTagHandler
-import com.scsa.sleepalarm.ui.home.HomeScreen
+import com.scsa.sleepalarm.ui.MainScreen
 import com.scsa.sleepalarm.ui.permission.PermissionScreen
 import com.scsa.sleepalarm.ui.permission.allPermissionsGranted
 import com.scsa.sleepalarm.ui.theme.SleepAlarmTheme
@@ -43,7 +38,7 @@ class MainActivity : ComponentActivity() {
         handleNfcIntent(intent)
     }
 
-    /** NFC #1(bed) 처리. 처리한 인텐트는 비워서 화면이 다시 만들어져도 중복 처리하지 않는다. */
+    /** 태그 인텐트 처리(A4에서 기상 태그까지 확장). 처리한 인텐트는 비워서 중복 처리하지 않는다. */
     private fun handleNfcIntent(intent: Intent?) {
         if (BedTagHandler.handleIntent(this, intent)) setIntent(Intent())
     }
@@ -60,26 +55,22 @@ class MainActivity : ComponentActivity() {
                 val state by app.stateStore.state.collectAsStateWithLifecycle()
                 var showPermissions by rememberSaveable { mutableStateOf(!allPermissionsGranted()) }
 
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    val contentModifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                    if (showPermissions) {
-                        PermissionScreen(onDone = { showPermissions = false }, modifier = contentModifier)
-                    } else {
-                        Column(contentModifier.verticalScroll(rememberScrollState())) {
-                            HomeScreen(
-                                state = state,
-                                permissionsOk = allPermissionsGranted(),
-                                onOpenPermissions = { showPermissions = true },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            AlarmSettingsSection(
-                                scheduler = app.alarmScheduler,
-                                modifier = Modifier.padding(horizontal = 24.dp),
-                            )
-                        }
+                if (showPermissions) {
+                    BackHandler { showPermissions = false }
+                    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                        PermissionScreen(
+                            onDone = { showPermissions = false },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding),
+                        )
                     }
+                } else {
+                    MainScreen(
+                        state = state,
+                        scheduler = app.alarmScheduler,
+                        onOpenPermissions = { showPermissions = true },
+                    )
                 }
             }
         }

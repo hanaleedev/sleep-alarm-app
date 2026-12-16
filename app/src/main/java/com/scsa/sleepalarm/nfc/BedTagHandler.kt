@@ -36,7 +36,7 @@ object BedTagHandler {
     private fun onBedTag(context: Context) {
         val app = context.applicationContext as SleepAlarmApp
         val message = when (app.stateStore.state.value) {
-            SleepState.IDLE, SleepState.BEDTIME_WATCH -> {
+            SleepState.IDLE -> {
                 startSleep(app)
                 if (app.alarmScheduler.nextAlarm.value == null) {
                     "취침 모드를 시작했어요. 예약된 알람이 없어요. 알람을 설정해 주세요."
@@ -54,7 +54,6 @@ object BedTagHandler {
 
     private fun startSleep(app: SleepAlarmApp) {
         val now = Instant.now()
-        // 상태 변경이 먼저다. BEDTIME_WATCH에서 바뀌면 BedtimeService가 스스로 멈춘다
         app.stateStore.set(SleepState.SLEEPING)
         scope.launch {
             runCatching { app.sleepRepository.startSleep(now) }

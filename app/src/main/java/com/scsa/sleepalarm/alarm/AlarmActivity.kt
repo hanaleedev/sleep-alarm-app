@@ -2,6 +2,7 @@ package com.scsa.sleepalarm.alarm
 
 import android.app.KeyguardManager
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.os.Bundle
@@ -61,6 +62,13 @@ class AlarmActivity : ComponentActivity() {
     private var locked by mutableStateOf(false)
     private var tagMessage by mutableStateOf<String?>(null)
 
+    /**
+     * 디버그 빌드에서만 보이는 테스트용 끄기. v2에는 비상 해제가 없다.
+     * TODO(M3 전): 시연 전에 제거한다
+     */
+    private val showTestDismiss: Boolean
+        get() = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setShowWhenLocked(true)
@@ -87,6 +95,7 @@ class AlarmActivity : ComponentActivity() {
                     tagMessage = tagMessage,
                     onUnlock = ::requestUnlock,
                     onOpenNfcSettings = { startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) },
+                    onTestDismiss = if (showTestDismiss) ({ AlarmDismisser.dismiss(this) }) else null,
                 )
             }
         }
@@ -119,7 +128,7 @@ class AlarmActivity : ComponentActivity() {
     private fun handleTag(kind: TagKind) {
         if (app.stateStore.state.value != SleepState.RINGING) return
         when (kind) {
-            TagKind.WAKE -> AlarmDismisser.dismiss(this, success = true)
+            TagKind.WAKE -> AlarmDismisser.dismiss(this)
             TagKind.BED -> tagMessage = "침대 태그예요. 화장실(현관) 태그를 찍어야 알람이 꺼져요."
             TagKind.UNKNOWN -> tagMessage = "알 수 없는 태그예요. 화장실(현관) 태그를 찍어 주세요."
         }
@@ -156,6 +165,7 @@ private fun AlarmScreen(
     tagMessage: String?,
     onUnlock: () -> Unit,
     onOpenNfcSettings: () -> Unit,
+    onTestDismiss: (() -> Unit)? = null,
 ) {
     var now by remember { mutableStateOf(LocalTime.now()) }
     LaunchedEffect(Unit) {
@@ -198,6 +208,12 @@ private fun AlarmScreen(
 
             if (locked) {
                 Button(onClick = onUnlock, modifier = Modifier.fillMaxWidth()) { Text("잠금 해제하기") }
+            }
+
+            if (onTestDismiss != null) {
+                OutlinedButton(onClick = onTestDismiss, modifier = Modifier.fillMaxWidth()) {
+                    Text("테스트용 끄기 (디버그 빌드만)")
+                }
             }
         }
     }

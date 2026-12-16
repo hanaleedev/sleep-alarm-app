@@ -13,7 +13,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.time.Instant
 
-/** setAlarmClock()으로 1회 알람을 예약한다. 다음 알람 시각은 SharedPreferences에 저장한다. */
+/**
+ * setAlarmClock()으로 알람을 예약한다. 다음 알람 시각은 SharedPreferences에 저장한다.
+ * v1의 1회 예약(schedule/cancel)은 B1 전까지 테스트 카드에서만 쓴다. 반복 예약은 B3에서 rescheduleAll로 구현한다.
+ */
 class AndroidAlarmScheduler(context: Context) : AlarmScheduler {
 
     private val appContext = context.applicationContext
@@ -30,7 +33,12 @@ class AndroidAlarmScheduler(context: Context) : AlarmScheduler {
     /** Android 12에서는 사용자가 정확한 알람을 허용해야 한다. 13 이상은 USE_EXACT_ALARM으로 항상 true. */
     fun canScheduleExact(): Boolean = alarmManager.canScheduleExactAlarms()
 
-    override fun schedule(at: Instant) {
+    // TODO(B3): 알람 저장소의 켜진 알람을 읽어 다음 시각을 예약한다
+    override suspend fun rescheduleAll() {
+        Log.d(AppConfig.LOG_TAG, "rescheduleAll: 아직 구현되지 않음(B3)")
+    }
+
+    fun schedule(at: Instant) {
         if (!canScheduleExact()) {
             Log.w(AppConfig.LOG_TAG, "정확한 알람 권한 없음, 예약 안 함")
             return
@@ -47,7 +55,7 @@ class AndroidAlarmScheduler(context: Context) : AlarmScheduler {
         Log.d(AppConfig.LOG_TAG, "알람 예약: $at")
     }
 
-    override fun cancel() {
+    fun cancel() {
         alarmManager.cancel(alarmIntent())
         saveInstant(KEY_NEXT_ALARM, null)
         _nextAlarm.value = null
