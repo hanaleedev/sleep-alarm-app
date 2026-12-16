@@ -58,7 +58,7 @@ class SleepStatsTest {
 
     @Test
     fun sameDayRecordsAreMerged() {
-        // 밤잠 23:30~06:30(7h) + 낮잠 13:00~14:00(1h). 기상은 가장 늦은 14:00, 취침은 가장 이른 23:30
+        // 23:30~06:30(7h) + 13:00~14:00(1h). 수면은 합치고, 취침은 가장 늦은 13:00, 기상은 가장 이른 06:30
         val days = summarizeDays(
             listOf(
                 record("2026-12-14T23:30", "2026-12-15T06:30"),
@@ -68,13 +68,13 @@ class SleepStatsTest {
         )
         val day = days.getValue(LocalDate.of(2026, 12, 15))
         assertEquals(hours(8), day.sleep)
-        assertEquals(LocalTime.of(23, 30), day.bedtime)
-        assertEquals(LocalTime.of(14, 0), day.wakeTime)
+        assertEquals(LocalTime.of(13, 0), day.bedtime)
+        assertEquals(LocalTime.of(6, 30), day.wakeTime)
     }
 
     @Test
-    fun earliestBedtimeConsidersMidnight() {
-        // 01:00 취침과 23:00 취침 중 더 이른 것은 23:00
+    fun latestBedtimeConsidersMidnight() {
+        // 01:00 취침과 23:00 취침 중 더 늦은 것은 자정을 넘긴 01:00
         val days = summarizeDays(
             listOf(
                 record("2026-12-15T01:00", "2026-12-15T03:00"),
@@ -82,7 +82,7 @@ class SleepStatsTest {
             ),
             zone,
         )
-        assertEquals(LocalTime.of(23, 0), days.getValue(LocalDate.of(2026, 12, 15)).bedtime)
+        assertEquals(LocalTime.of(1, 0), days.getValue(LocalDate.of(2026, 12, 15)).bedtime)
     }
 
     @Test

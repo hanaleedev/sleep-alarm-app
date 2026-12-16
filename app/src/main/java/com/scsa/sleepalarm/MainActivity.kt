@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.scsa.sleepalarm.alarm.AlarmActivity
 import com.scsa.sleepalarm.core.SleepState
 import com.scsa.sleepalarm.nfc.BedTagHandler
@@ -61,7 +60,6 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             SleepAlarmTheme {
-                val state by app.stateStore.state.collectAsStateWithLifecycle()
                 // 맨 처음 실행 때만 권한 안내를 보여 준다. 이후에는 설정 탭에서 권한 화면을 연다
                 var showIntro by rememberSaveable { mutableStateOf(!permissionIntroDone()) }
                 var showPermissions by rememberSaveable { mutableStateOf(false) }
@@ -87,7 +85,6 @@ class MainActivity : ComponentActivity() {
                     }
                 } else {
                     MainScreen(
-                        state = state,
                         scheduler = app.alarmScheduler,
                         onOpenPermissions = { showPermissions = true },
                     )

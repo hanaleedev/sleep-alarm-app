@@ -13,7 +13,8 @@ import java.time.temporal.TemporalAdjusters
 // - 기록은 기상한 날짜(기기 시간대)에 속한다. 진행 중 기록(wokeAt == null)은 제외한다.
 // - 기록이 없는 날은 평균에서 뺀다.
 // - 취침 시각이 없는 기록은 수면 시간·취침 시각 평균에서 빼고, 기상 시각 평균에는 넣는다.
-// - 같은 날 기록이 여러 개면 수면 시간은 합치고, 취침은 가장 이른 시각, 기상은 가장 늦은 시각으로 본다.
+// - 같은 날 기록이 여러 개면 수면 시간은 합치고, 취침은 가장 늦은 시각, 기상은 가장 이른 시각으로 본다
+//   (침대 태그는 마지막으로, 기상 태그는 처음으로 찍은 시각을 쓰는 규칙과 같다).
 // - 취침 시각은 BEDTIME_EARLIEST_HOUR 이전이면 다음 날로 보고 비교·평균한다(자정 넘김).
 
 private const val SECONDS_PER_DAY = 24 * 60 * 60
@@ -25,9 +26,9 @@ data class DaySummary(
     val date: LocalDate,
     /** 취침 시각이 있는 기록의 수면 시간 합. 없으면 null */
     val sleep: Duration?,
-    /** 가장 이른 취침 시각. 없으면 null */
+    /** 가장 늦은 취침 시각. 없으면 null */
     val bedtime: LocalTime?,
-    /** 가장 늦은 기상 시각 */
+    /** 가장 이른 기상 시각 */
     val wakeTime: LocalTime,
 )
 
@@ -62,8 +63,8 @@ fun summarizeDays(records: List<SleepRecord>, zone: ZoneId): Map<LocalDate, DayS
                 sleep = measured.takeIf { it.isNotEmpty() }?.fold(Duration.ZERO) { sum, m -> sum + m.second },
                 bedtime = measured
                     .map { m -> m.first.atZone(zone).toLocalTime() }
-                    .minByOrNull { bedtimeSeconds(it) },
-                wakeTime = dayRecords.maxOf { it.wokeAt!! }.atZone(zone).toLocalTime(),
+                    .maxByOrNull { bedtimeSeconds(it) },
+                wakeTime = dayRecords.minOf { it.wokeAt!! }.atZone(zone).toLocalTime(),
             )
         }
 

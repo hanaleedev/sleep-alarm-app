@@ -24,7 +24,7 @@ class TagActionTest {
 
     @Test
     fun sleepingBedDoesNothing() {
-        assertEquals(TagAction.ALREADY_SLEEPING, decideTagAction(SleepState.SLEEPING, bed, bedTag))
+        assertEquals(TagAction.UPDATE_BEDTIME, decideTagAction(SleepState.SLEEPING, bed, bedTag))
     }
 
     @Test

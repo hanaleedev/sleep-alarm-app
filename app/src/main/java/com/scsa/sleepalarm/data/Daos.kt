@@ -92,4 +92,8 @@ interface SleepDao {
 
     @Query("SELECT * FROM sleep_record ORDER BY COALESCE(wokeAt, startedAt) DESC, id DESC")
     fun history(): Flow<List<SleepRecordEntity>>
+
+    /** 알람으로 끝난(직접 입력이 아닌) 기록 중 가장 늦게 일어난 것 */
+    @Query("SELECT * FROM sleep_record WHERE wokeAt IS NOT NULL AND manual = 0 ORDER BY wokeAt DESC LIMIT 1")
+    suspend fun latestFinished(): SleepRecordEntity?
 }

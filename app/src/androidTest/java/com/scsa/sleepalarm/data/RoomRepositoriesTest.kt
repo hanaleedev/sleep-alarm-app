@@ -19,6 +19,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** 메모리 DB로 저장소 규칙을 확인한다. 기기(또는 에뮬레이터)에서 실행한다. */
 @RunWith(AndroidJUnit4::class)
@@ -126,13 +128,14 @@ class RoomRepositoriesTest {
     }
 
     @Test
-    fun startSleepTwiceKeepsFirstStart() = runBlocking {
+    fun startSleepTwiceKeepsLatestStart() = runBlocking {
         sleep.startSleep(Instant.ofEpochMilli(1_000))
         sleep.startSleep(Instant.ofEpochMilli(2_000))
 
+        // 침대 태그를 마지막으로 찍은 시각이 취침 시각
         val history = sleep.history().first()
         assertEquals(1, history.size)
-        assertEquals(Instant.ofEpochMilli(1_000), history[0].startedAt)
+        assertEquals(Instant.ofEpochMilli(2_000), history[0].startedAt)
         assertNull(history[0].wokeAt)
     }
 
@@ -155,6 +158,23 @@ class RoomRepositoriesTest {
         val record = sleep.history().first().single()
         assertNull(record.startedAt)
         assertEquals(Instant.ofEpochMilli(5_000), record.wokeAt)
+    }
+
+    @Test
+    fun laterAlarmSameDayDoesNotOverwriteWakeTime() = runBlocking {
+        val seven = LocalDate.of(2026, 12, 16).atTime(7, 0).atZone(ZoneId.systemDefault()).toInstant()
+        sleep.startSleep(seven.minusSeconds(8 * 3600))
+        sleep.finish(seven, alarmId = 1)
+        sleep.finish(seven.plusSeconds(3600), alarmId = 2)
+
+        // 7시에 끈 기록만 남고, 8시 알람은 저장하지 않는다
+        val record = sleep.history().first().single()
+        assertEquals(seven, record.wokeAt)
+        assertEquals(1L, record.alarmId)
+
+        // 다음 날 알람은 새 기록
+        sleep.finish(seven.plusSeconds(24 * 3600), alarmId = 1)
+        assertEquals(2, sleep.history().first().size)
     }
 
     @Test
