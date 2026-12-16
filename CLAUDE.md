@@ -106,7 +106,7 @@ interface TagRepository {              // A 구현
     suspend fun find(id: String): NfcTag?
     suspend fun register(tag: NfcTag)  // BED면 기존 침대 태그를 대체
     suspend fun rename(id: String, alias: String)
-    suspend fun delete(id: String)     // 알람에서 빼고, 태그가 0개가 된 알람은 끈다
+    suspend fun delete(id: String)     // 알람에서 뺀다. 어떤 알람의 유일한 태그면 화면(F6)에서 삭제를 막는다
 }
 
 interface AlarmRepository {            // A 구현, B가 호출
