@@ -6,6 +6,7 @@ import com.scsa.sleepalarm.core.SleepRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Instant
+import java.time.ZoneId
 
 class RoomSleepRepository(private val db: AppDatabase) : SleepRepository {
 
@@ -13,8 +14,11 @@ class RoomSleepRepository(private val db: AppDatabase) : SleepRepository {
 
     override suspend fun startSleep(at: Instant) {
         db.withTransaction {
-            // 이미 진행 중이면 취침 시각을 바꾸지 않는다
-            if (dao.inProgress() == null) {
+            // 취침 시각은 침대 태그를 마지막으로 찍은 시각이다. 진행 중이면 시작 시각만 바꾼다
+            val current = dao.inProgress()
+            if (current != null) {
+                dao.upsert(current.copy(startedAt = at.toEpochMilli()))
+            } else {
                 dao.insert(SleepRecordEntity(0, at.toEpochMilli(), wokeAt = null, alarmId = null, manual = false))
             }
         }
@@ -28,6 +32,9 @@ class RoomSleepRepository(private val db: AppDatabase) : SleepRepository {
             if (current != null) {
                 dao.upsert(current.copy(wokeAt = wokeAt.toEpochMilli(), alarmId = alarmId))
             } else {
+                // 기상 시각은 그날 처음 끈 알람의 시각이다. 7시에 끈 뒤 8시 알람을 끄면 저장하지 않는다
+                val lastWokeAt = dao.latestFinished()?.wokeAt?.let(Instant::ofEpochMilli)
+                if (wokeOnSameDay(lastWokeAt, wokeAt, ZoneId.systemDefault())) return@withTransaction
                 dao.insert(SleepRecordEntity(0, startedAt = null, wokeAt.toEpochMilli(), alarmId, manual = false))
             }
         }
@@ -47,6 +54,10 @@ class RoomSleepRepository(private val db: AppDatabase) : SleepRepository {
 
     override fun history(): Flow<List<SleepRecord>> = dao.history().map { list -> list.map { it.toModel() } }
 }
+
+/** [lastWokeAt]이 [wokeAt]과 같은 날([zone] 기준)이면 true. 그날 이미 일어난 기록이 있다는 뜻 */
+internal fun wokeOnSameDay(lastWokeAt: Instant?, wokeAt: Instant, zone: ZoneId): Boolean =
+    lastWokeAt != null && lastWokeAt.atZone(zone).toLocalDate() == wokeAt.atZone(zone).toLocalDate()
 
 private fun SleepRecordEntity.toModel() = SleepRecord(
     id = id,

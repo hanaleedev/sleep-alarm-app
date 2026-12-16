@@ -8,8 +8,8 @@ import com.scsa.sleepalarm.core.TagType
 enum class TagAction {
     /** IDLE + 침대 태그 → SLEEPING, 진행 중 기록 생성 */
     START_SLEEP,
-    /** SLEEPING + 침대 태그 → 아무것도 바꾸지 않음 */
-    ALREADY_SLEEPING,
+    /** SLEEPING + 침대 태그 → 취침 시각을 지금으로 바꿈(마지막으로 찍은 시각이 취침 시각) */
+    UPDATE_BEDTIME,
     /** SLEEPING + 기상 태그(알람 없이) → IDLE, 진행 중 기록 완료 */
     FINISH_SLEEP,
     /** IDLE + 기상 태그 → 안내만 */
@@ -35,7 +35,7 @@ fun decideTagAction(state: SleepState, payload: TagPayload?, registered: NfcTag?
             TagType.WAKE -> TagAction.WAKE_WITHOUT_SLEEP
         }
         SleepState.SLEEPING -> when (payload.type) {
-            TagType.BED -> TagAction.ALREADY_SLEEPING
+            TagType.BED -> TagAction.UPDATE_BEDTIME
             TagType.WAKE -> TagAction.FINISH_SLEEP
         }
     }

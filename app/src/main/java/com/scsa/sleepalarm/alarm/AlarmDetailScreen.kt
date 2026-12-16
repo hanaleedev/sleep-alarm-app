@@ -3,9 +3,13 @@ package com.scsa.sleepalarm.alarm
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,9 +31,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,15 +51,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.scsa.sleepalarm.SleepAlarmApp
 import com.scsa.sleepalarm.core.Alarm
+import com.scsa.sleepalarm.core.AppConfig
 import com.scsa.sleepalarm.core.NfcTag
 import com.scsa.sleepalarm.core.TagType
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalTime
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private val HOUR_ITEMS = (1..12).map { it.toString() }
 private val MINUTE_ITEMS = (0..59).map { String.format(Locale.ROOT, "%02d", it) }
@@ -60,7 +70,8 @@ private val AM_PM_ITEMS = listOf("AM", "PM")
 
 /**
  * 알람 상세 (B, F3). [alarmId]가 0이면 새 알람.
- * 시각(휠), 반복 요일(일~토 복수 선택), 레이블, 알람음, 해제할 기상 태그(1개 이상 필수)를 고른다.
+ * 시각(휠), 반복 요일(일~토 복수 선택), 레이블, 알람음(번쩍 사운드 또는 시스템 알람음),
+ * 해제할 기상 태그(없으면 끄기 버튼으로 끄는 기본 알람)를 고른다.
  */
 @Composable
 fun AlarmDetailScreen(alarmId: Long, onClose: () -> Unit, modifier: Modifier = Modifier) {
@@ -102,6 +113,7 @@ private fun AlarmEditor(initial: Alarm, isNew: Boolean, onClose: () -> Unit, mod
     val wakeTags = tags.filter { it.type == TagType.WAKE }
     var chosenTagIds by remember { mutableStateOf(initial.tagIds) }
     var showTagDialog by remember { mutableStateOf(false) }
+    var showSoundDialog by remember { mutableStateOf(false) }
     // 지워진 태그는 빼고 등록된 기상 태그만 저장한다. 비어 있으면 끄기 버튼으로 끄는 기본 알람
     val tagIds = chosenTagIds.filter { id -> wakeTags.any { it.id == id } }.toSet()
 
@@ -157,6 +169,7 @@ private fun AlarmEditor(initial: Alarm, isNew: Boolean, onClose: () -> Unit, mod
                 initialIndex = initialHour12 - 1,
                 onSelect = { hour12 = it + 1 },
                 modifier = Modifier.weight(1f),
+                cyclic = true,
             )
             Text(":", style = MaterialTheme.typography.headlineMedium)
             WheelPicker(
@@ -164,6 +177,7 @@ private fun AlarmEditor(initial: Alarm, isNew: Boolean, onClose: () -> Unit, mod
                 initialIndex = initial.minute,
                 onSelect = { minute = it },
                 modifier = Modifier.weight(1f),
+                cyclic = true,
             )
             WheelPicker(
                 items = AM_PM_ITEMS,
@@ -186,7 +200,7 @@ private fun AlarmEditor(initial: Alarm, isNew: Boolean, onClose: () -> Unit, mod
         )
 
         HorizontalDivider()
-        SettingRow(title = "알람음", value = soundName, onClick = { soundPicker.launch(ringtonePickerIntent(soundUri)) })
+        SettingRow(title = "알람음", value = soundName, onClick = { showSoundDialog = true })
         HorizontalDivider()
         SettingRow(
             title = "해제할 태그",
@@ -201,6 +215,18 @@ private fun AlarmEditor(initial: Alarm, isNew: Boolean, onClose: () -> Unit, mod
             )
         }
         HorizontalDivider()
+
+        if (showSoundDialog) {
+            SoundPickerDialog(
+                current = soundUri,
+                onConfirm = { soundUri = it; showSoundDialog = false },
+                onSystemPicker = {
+                    showSoundDialog = false
+                    soundPicker.launch(ringtonePickerIntent(soundUri))
+                },
+                onDismiss = { showSoundDialog = false },
+            )
+        }
 
         if (showTagDialog) {
             TagPickerDialog(
@@ -314,7 +340,130 @@ private fun SettingRow(title: String, value: String, onClick: (() -> Unit)?, val
     }
 }
 
-/** 시스템 알람음 선택 화면. 무음은 고를 수 없다. */
+/**
+ * 알람음 선택 팝업. 번쩍 사운드를 누르면 미리 듣기를 하고, 확인을 눌러야 반영된다.
+ * 시스템 알람음은 시스템 선택 화면([onSystemPicker])에서 고른다.
+ */
+@Composable
+private fun SoundPickerDialog(
+    current: String?,
+    onConfirm: (String?) -> Unit,
+    onSystemPicker: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    var selection by remember { mutableStateOf(current) }
+    val preview = remember { mutableStateOf<MediaPlayer?>(null) }
+
+    fun stopPreview() {
+        // release()만 불러도 재생이 멈춘다
+        preview.value?.release()
+        preview.value = null
+    }
+
+    // 알람과 같은 USAGE_ALARM으로 재생해 휴대폰 알람 음량으로 들리게 한다
+    fun play(uri: String) {
+        stopPreview()
+        val player = MediaPlayer()
+        runCatching {
+            player.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
+            player.setDataSource(context, uri.toUri())
+            player.prepare()
+            player.start()
+        }.onSuccess { preview.value = player }
+            .onFailure { player.release() }  // 못 열면 미리 듣기만 안 되고 선택은 그대로 된다
+    }
+    // 팝업을 닫으면 미리 듣기를 멈춘다
+    DisposableEffect(Unit) { onDispose { stopPreview() } }
+
+    val systemChosen = selection != null && bbeonSoundOf(selection) == null
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("알람음") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                AlarmVolumeSlider()
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                Text("번쩍 사운드", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                BBEON_SOUNDS.forEach { sound ->
+                    val uri = sound.uri(context)
+                    SoundRow(sound.title, selected = selection == uri) {
+                        selection = uri
+                        play(uri)
+                    }
+                }
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                SoundRow("기본 알람음", selected = selection == null) {
+                    selection = null
+                    // 휴대폰에 설정된 기본 알람음을 미리 듣는다. 알람에는 null(기본 알람음)로 저장한다
+                    play(Settings.System.DEFAULT_ALARM_ALERT_URI.toString())
+                }
+                SoundRow(
+                    if (systemChosen) "시스템: ${context.ringtoneTitle(selection)}" else "시스템 알람음 고르기…",
+                    selected = systemChosen,
+                ) {
+                    stopPreview()
+                    onSystemPicker()
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(selection) }) { Text("확인") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
+    )
+}
+
+/**
+ * 휴대폰 알람 음량(STREAM_ALARM). 번쩍 사운드와 시스템 알람음 모두 이 음량으로 울린다.
+ * 움직이면 바로 바뀐다. 방해 금지 등으로 바꿀 수 없으면 그대로 둔다.
+ */
+@Composable
+private fun AlarmVolumeSlider() {
+    val context = LocalContext.current
+    val audio = remember { context.getSystemService(AudioManager::class.java) }
+    val min = remember { audio.getStreamMinVolume(AudioManager.STREAM_ALARM) }
+    val max = remember { audio.getStreamMaxVolume(AudioManager.STREAM_ALARM) }
+    var volume by remember { mutableIntStateOf(audio.getStreamVolume(AudioManager.STREAM_ALARM)) }
+
+    Text("알람 음량", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+    Slider(
+        value = volume.toFloat(),
+        onValueChange = { value ->
+            val next = value.roundToInt()
+            if (next == volume) return@Slider
+            runCatching { audio.setStreamVolume(AudioManager.STREAM_ALARM, next, 0) }
+                .onSuccess { volume = next }
+                .onFailure { Log.w(AppConfig.LOG_TAG, "알람 음량 변경 실패", it) }
+        },
+        valueRange = min.toFloat()..max.toFloat(),
+        steps = (max - min - 1).coerceAtLeast(0),
+    )
+    Text(
+        "휴대폰의 알람 음량이에요. 모든 알람에 같이 적용돼요.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun SoundRow(title: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
+/** 시스템 알람음 선택 화면. 무음은 고를 수 없다. 번쩍 사운드를 골랐다면 기본 알람음에 표시를 둔다. */
 private fun ringtonePickerIntent(current: String?): Intent =
     Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
         putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
@@ -323,13 +472,14 @@ private fun ringtonePickerIntent(current: String?): Intent =
         putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
         putExtra(
             RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,
-            current?.let(Uri::parse) ?: Settings.System.DEFAULT_ALARM_ALERT_URI,
+            current?.takeIf { bbeonSoundOf(it) == null }?.let(Uri::parse) ?: Settings.System.DEFAULT_ALARM_ALERT_URI,
         )
     }
 
-/** 알람음 이름. null이거나 읽을 수 없으면 "기본 알람음" */
+/** 알람음 이름. 번쩍 사운드면 곡 제목, null이거나 읽을 수 없으면 "기본 알람음" */
 private fun Context.ringtoneTitle(uri: String?): String {
     if (uri == null) return "기본 알람음"
+    bbeonSoundOf(uri)?.let { return it.title }
     return runCatching { RingtoneManager.getRingtone(this, Uri.parse(uri))?.getTitle(this) }
         .getOrNull() ?: "기본 알람음"
 }

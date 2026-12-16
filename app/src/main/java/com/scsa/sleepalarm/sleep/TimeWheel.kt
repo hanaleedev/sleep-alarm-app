@@ -40,6 +40,7 @@ fun TimeWheel(initial: LocalTime, onChange: (LocalTime) -> Unit, modifier: Modif
             initialIndex = initial12.first - 1,
             onSelect = { hour12 = it + 1; notifyChange() },
             modifier = Modifier.weight(1f),
+            cyclic = true,
         )
         Text(":", style = MaterialTheme.typography.headlineMedium)
         WheelPicker(
@@ -47,6 +48,7 @@ fun TimeWheel(initial: LocalTime, onChange: (LocalTime) -> Unit, modifier: Modif
             initialIndex = initial.minute,
             onSelect = { minute = it; notifyChange() },
             modifier = Modifier.weight(1f),
+            cyclic = true,
         )
         WheelPicker(
             items = AM_PM_ITEMS,

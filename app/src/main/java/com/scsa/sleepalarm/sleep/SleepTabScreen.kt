@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -23,7 +22,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,8 +32,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.scsa.sleepalarm.SleepAlarmApp
 import com.scsa.sleepalarm.core.SleepRecord
-import com.scsa.sleepalarm.core.SleepState
-import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
@@ -45,18 +41,19 @@ private const val NOT_EDITING = -1L
 /** 기록 편집 화면 상태: 새 기록 */
 private const val NEW_RECORD = 0L
 
-/** 수면 탭 (A): 현재 상태, 기간별 통계·그래프, 기록 목록과 추가·수정. 목표 취침 알림은 A7. */
+/**
+ * 수면 탭 (A): 기간별 통계·그래프, 기록 목록과 추가·수정, 내 스케줄(목표 취침 알림).
+ * 수면 중에는 폰을 보지 않으므로 현재 상태 카드는 두지 않는다.
+ */
 @Composable
-fun SleepTabScreen(state: SleepState, modifier: Modifier = Modifier) {
+fun SleepTabScreen(modifier: Modifier = Modifier) {
     val app = LocalContext.current.applicationContext as SleepAlarmApp
-    val scope = rememberCoroutineScope()
     val zone = remember { ZoneId.systemDefault() }
     val history by remember { app.sleepRepository.history() }.collectAsStateWithLifecycle(emptyList())
 
     var editingId by rememberSaveable { mutableLongStateOf(NOT_EDITING) }
     var period by rememberSaveable { mutableStateOf(StatsPeriod.WEEK) }
     var anchor by rememberSaveable { mutableStateOf(LocalDate.now()) }
-    var confirmCancel by rememberSaveable { mutableStateOf(false) }
     var showSchedule by rememberSaveable { mutableStateOf(false) }
 
     if (showSchedule) {
@@ -72,7 +69,6 @@ fun SleepTabScreen(state: SleepState, modifier: Modifier = Modifier) {
         return
     }
 
-    val inProgress = history.firstOrNull { it.wokeAt == null }
     val completed = history.filter { it.wokeAt != null }
     val stats = remember(history, period, anchor) { periodStats(history, period, anchor, zone) }
     val canGoNext = stats.endExclusive <= LocalDate.now()
@@ -87,8 +83,6 @@ fun SleepTabScreen(state: SleepState, modifier: Modifier = Modifier) {
             Text("수면", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
             OutlinedButton(onClick = { showSchedule = true }) { Text("내 스케줄") }
         }
-
-        StatusCard(state, inProgress, zone, onCancel = { confirmCancel = true })
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -132,42 +126,6 @@ fun SleepTabScreen(state: SleepState, modifier: Modifier = Modifier) {
             }
         }
     }
-
-    if (confirmCancel) {
-        AlertDialog(
-            onDismissRequest = { confirmCancel = false },
-            title = { Text("취침 취소") },
-            text = { Text("진행 중인 수면 기록을 지우고 대기 상태로 돌아가요.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmCancel = false
-                    // 알람이 울리는 중에는 상태를 바꾸지 않는다
-                    if (app.stateStore.state.value == SleepState.SLEEPING) app.stateStore.set(SleepState.IDLE)
-                    scope.launch { app.sleepRepository.cancelSleep() }
-                }) { Text("취침 취소") }
-            },
-            dismissButton = { TextButton(onClick = { confirmCancel = false }) { Text("닫기") } },
-        )
-    }
-}
-
-@Composable
-private fun StatusCard(state: SleepState, inProgress: SleepRecord?, zone: ZoneId, onCancel: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val startedAt = inProgress?.startedAt?.atZone(zone)?.toLocalTime()
-            Text(
-                when {
-                    state == SleepState.SLEEPING && startedAt != null -> "${formatClock(startedAt)}부터 수면 중"
-                    else -> state.label()
-                },
-                style = MaterialTheme.typography.titleLarge,
-            )
-            if (state == SleepState.SLEEPING) {
-                TextButton(onClick = onCancel) { Text("취침 취소") }
-            }
-        }
-    }
 }
 
 @Composable
@@ -197,10 +155,4 @@ private fun StatsPeriod.label(): String = when (this) {
     StatsPeriod.WEEK -> "주"
     StatsPeriod.MONTH -> "월"
     StatsPeriod.YEAR -> "년"
-}
-
-fun SleepState.label(): String = when (this) {
-    SleepState.IDLE -> "대기 중"
-    SleepState.SLEEPING -> "수면 중"
-    SleepState.RINGING -> "알람 울림"
 }

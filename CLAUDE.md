@@ -11,7 +11,7 @@ NFC 태그로 취침을 기록하고, 침대 밖 태그를 찍어야만 꺼지�
 - 한국어로 답하고, UI 문구도 한국어로 쓴다. 코드 식별자는 영어로 쓴다.
 - 한 번에 기능 하나만 구현한다. 여러 파일을 고칠 때는 먼저 짧은 계획을 보여 준다.
 - PRD의 "제외 범위"에 있는 기능은 요청받기 전에는 만들지 않는다.
-  - 나중에 할 일(PRD 9절 순서): 계정(F10), 앱 노래 알람음, 디자인 개선.
+  - 나중에 할 일(PRD 9절 순서): 계정(F10), 디자인 개선. (앱 노래 알람음은 "번쩍 사운드"로 추가했다. `alarm/BbeonSounds.kt`, `res/raw/bbeon_*`)
   - 알람 화면에 사진·영상은 넣지 않는다. 화면에는 찍어야 할 태그를 보여 준다.
   - 지금 코드에 나중 기능용 필드나 빈 화면을 미리 만들지 않는다.
 - 가장 단순한 구현을 고른다. Hilt, 멀티 모듈, UseCase 계층, 새 라이브러리는 도입하지 않는다. 꼭 필요하면 먼저 묻는다.
@@ -118,9 +118,9 @@ interface AlarmRepository {            // A 구현, B가 호출
 }
 
 interface SleepRepository {            // A 구현, B가 호출
-    suspend fun startSleep(at: Instant)                    // 진행 중 기록이 있으면 무시
+    suspend fun startSleep(at: Instant)                    // 진행 중이면 취침 시각만 바꾼다(침대 태그를 마지막으로 찍은 시각)
     suspend fun cancelSleep()                              // 진행 중 기록 삭제
-    suspend fun finish(wokeAt: Instant, alarmId: Long?)    // 진행 중 기록 완료, 없으면 startedAt 없이 생성
+    suspend fun finish(wokeAt: Instant, alarmId: Long?)    // 진행 중 기록 완료, 없으면 startedAt 없이 생성. 같은 날 이미 일어난 기록이 있으면 무시
     suspend fun saveManual(record: SleepRecord): Long
     suspend fun delete(id: Long)
     fun history(): Flow<List<SleepRecord>>                 // 최신순
@@ -152,7 +152,9 @@ object AppConfig {
     const val TAG_WAKE = "wake"        // 태그 내용 "wake:<UUID>"
     const val BEDTIME_EARLIEST_HOUR = 18  // 평균 취침 시각 계산: 이보다 이른 시각은 다음 날로 본다
 
-    const val BEACON_SCAN_TIMEOUT_MS = 10_000L  // 비콘 값은 고정하지 않고 사용자가 등록한다
+    // 비콘 값은 고정하지 않고 사용자가 등록한다
+    const val BEACON_SCAN_TIMEOUT_MS = 30_000L  // 한 번 찾는 최대 시간
+    const val BEACON_PRESCAN_MS = 60_000L       // 알람 1분 전부터 찾기 시작
 }
 ```
 
@@ -178,7 +180,7 @@ object AppConfig {
 - NFC, DB, 비콘에 오류가 있어도 알람은 울려야 한다. DB 저장에 실패해도 알람 해제는 완료한다.
 
 ### 비콘 집 확인 (B)
-- 알람 시각에 `AlarmService`가 소리를 내기 전에 한 번만 스캔한다(최대 `BEACON_SCAN_TIMEOUT_MS`). 상시 스캔·별도 감시 서비스는 만들지 않는다.
+- 알람 `BEACON_PRESCAN_MS`(1분) 전에 `setExactAndAllowWhileIdle`로 미리 찾기를 예약하고, `AlarmService`가 알람 시각까지 찾다가 정각에 그 결과로 울린다. 미리 찾기가 없으면(테스트 알람, 1분 안에 맞춘 알람) 알람 시각에 최대 `BEACON_SCAN_TIMEOUT_MS` 찾는다. 상시 스캔·별도 감시 서비스는 만들지 않는다.
 - 어느 경우든 울린다. `HOME`이면 기상 태그로만 끄고, `AWAY`와 `UNKNOWN`(블루투스·위치 꺼짐, 권한 없음, 스캔 오류)은 이유와 "알람 끄기" 버튼이 있는 기본 알람으로 울린다. 블루투스·위치·권한 문제는 알람 목록과 비콘 연결 화면에 미리 경고한다. 집 확인을 끄는 설정은 만들지 않는다.
 - 대상 비콘은 등록한 MAC이 맞아야 하고, UUID·Major·Minor를 등록했으면 그 값도 맞아야 한다. 등록된 비콘이 없으면 `NOT_REGISTERED`(기본 알람). 화면이 꺼져도 결과가 오도록 `ScanFilter`를 건다.
 - `BLUETOOTH_SCAN`에 `neverForLocation`을 붙이지 않는다(iBeacon이 걸러짐). 위치 권한과 `ACCESS_BACKGROUND_LOCATION`(위치 '항상 허용')이 필요하다. 백그라운드에서 시작된 FGS는 location 타입을 쓸 수 없어 `FOREGROUND_SERVICE_LOCATION`은 쓰지 않는다.

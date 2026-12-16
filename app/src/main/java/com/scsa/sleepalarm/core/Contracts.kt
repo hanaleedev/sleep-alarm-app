@@ -62,11 +62,11 @@ interface AlarmRepository {
 
 /** A 구현, B가 호출. */
 interface SleepRepository {
-    /** 진행 중 기록이 있으면 무시 */
+    /** 진행 중 기록이 있으면 취침 시각만 [at]으로 바꾼다(침대 태그를 마지막으로 찍은 시각) */
     suspend fun startSleep(at: Instant)
     /** 진행 중 기록 삭제 */
     suspend fun cancelSleep()
-    /** 진행 중 기록 완료. 없으면 startedAt 없이 새로 만든다 */
+    /** 진행 중 기록 완료. 없으면 startedAt 없이 새로 만든다. 단, 같은 날 이미 알람으로 일어난 기록이 있으면 아무것도 하지 않는다 */
     suspend fun finish(wokeAt: Instant, alarmId: Long?)
     suspend fun saveManual(record: SleepRecord): Long
     suspend fun delete(id: Long)

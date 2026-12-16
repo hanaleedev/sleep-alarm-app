@@ -66,7 +66,11 @@ object BedTagHandler {
                     else -> "취침을 시작했어요. 다음 알람: $next"
                 }
             }
-            TagAction.ALREADY_SLEEPING -> "이미 수면 중이에요."
+            TagAction.UPDATE_BEDTIME -> {
+                runCatching { app.sleepRepository.startSleep(Instant.now()) }
+                    .onFailure { Log.e(AppConfig.LOG_TAG, "취침 시각 갱신 실패", it) }
+                "취침 시각을 지금으로 다시 기록했어요."
+            }
             TagAction.FINISH_SLEEP -> {
                 val now = Instant.now()
                 app.stateStore.set(SleepState.IDLE)

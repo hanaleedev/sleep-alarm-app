@@ -10,7 +10,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,7 +49,6 @@ fun RecordEditScreen(record: SleepRecord?, onDone: () -> Unit, modifier: Modifie
     val zone = remember { ZoneId.systemDefault() }
 
     var wakeDate by rememberSaveable { mutableStateOf(record?.wokeAt?.atZone(zone)?.toLocalDate() ?: LocalDate.now()) }
-    var hasBedtime by rememberSaveable { mutableStateOf(record == null || record.startedAt != null) }
     var bedtime by rememberSaveable {
         mutableStateOf(record?.startedAt?.atZone(zone)?.toLocalTime()?.withSecond(0)?.withNano(0) ?: LocalTime.of(23, 0))
     }
@@ -60,9 +58,10 @@ fun RecordEditScreen(record: SleepRecord?, onDone: () -> Unit, modifier: Modifie
     var pickingDate by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
-    val times = manualRecordTimes(wakeDate, bedtime.takeIf { hasBedtime }, wakeTime, zone)
+    // 직접 입력할 때는 취침·기상 시각을 항상 둘 다 기록한다
+    val times = manualRecordTimes(wakeDate, bedtime, wakeTime, zone)
     val error = when {
-        hasBedtime && bedtime == wakeTime -> "취침 시각과 기상 시각이 같아요."
+        bedtime == wakeTime -> "취침 시각과 기상 시각이 같아요."
         times.wokeAt.isAfter(Instant.now()) -> "아직 오지 않은 시각은 저장할 수 없어요."
         else -> null
     }
@@ -77,14 +76,8 @@ fun RecordEditScreen(record: SleepRecord?, onDone: () -> Unit, modifier: Modifie
 
         FieldRow("기상 날짜", formatDayTitle(wakeDate)) { pickingDate = true }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = hasBedtime, onCheckedChange = { hasBedtime = it })
-            Text("취침 시각 기록")
-        }
-        if (hasBedtime) {
-            Text("취침 시각", style = MaterialTheme.typography.titleMedium)
-            TimeWheel(initial = bedtime, onChange = { bedtime = it })
-        }
+        Text("취침 시각", style = MaterialTheme.typography.titleMedium)
+        TimeWheel(initial = bedtime, onChange = { bedtime = it })
         Text("기상 시각", style = MaterialTheme.typography.titleMedium)
         TimeWheel(initial = wakeTime, onChange = { wakeTime = it })
 

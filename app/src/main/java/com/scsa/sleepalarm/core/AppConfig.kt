@@ -11,6 +11,8 @@ object AppConfig {
     const val BEDTIME_EARLIEST_HOUR = 18
 
     // 집 확인용 비콘은 설정 → 비콘 연결에서 등록한다(HomeBeacon.register)
-    /** 알람 시각에 비콘을 찾는 최대 시간. 잡히면 바로 멈춘다 */
-    const val BEACON_SCAN_TIMEOUT_MS = 10_000L
+    /** 비콘을 한 번 찾는 최대 시간. 잡히면 바로 멈춘다(미리 찾기가 없었을 때의 알람 시각, 비콘 연결 확인) */
+    const val BEACON_SCAN_TIMEOUT_MS = 30_000L
+    /** 알람 시각보다 이만큼 먼저 비콘을 찾기 시작해 정각에 울린다(7시 알람이면 6시 59분부터 7시까지) */
+    const val BEACON_PRESCAN_MS = 60_000L
 }

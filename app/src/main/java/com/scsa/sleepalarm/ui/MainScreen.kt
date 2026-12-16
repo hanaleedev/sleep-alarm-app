@@ -18,7 +18,6 @@ import androidx.compose.ui.res.painterResource
 import com.scsa.sleepalarm.R
 import com.scsa.sleepalarm.alarm.AlarmTabScreen
 import com.scsa.sleepalarm.alarm.AndroidAlarmScheduler
-import com.scsa.sleepalarm.core.SleepState
 import com.scsa.sleepalarm.settings.SettingsTabScreen
 import com.scsa.sleepalarm.sleep.SleepTabScreen
 
@@ -34,7 +33,6 @@ enum class MainTab(val label: String, @param:DrawableRes val icon: Int) {
  */
 @Composable
 fun MainScreen(
-    state: SleepState,
     scheduler: AndroidAlarmScheduler,
     modifier: Modifier = Modifier,
     startInSettings: Boolean = false,
@@ -73,7 +71,7 @@ fun MainScreen(
                 },
                 modifier = content,
             )
-            MainTab.SLEEP -> SleepTabScreen(state = state, modifier = content)
+            MainTab.SLEEP -> SleepTabScreen(modifier = content)
             MainTab.SETTINGS -> SettingsTabScreen(
                 startWithBeacon = openBeacon,
                 modifier = content,
