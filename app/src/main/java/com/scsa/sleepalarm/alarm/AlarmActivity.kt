@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -39,18 +40,23 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.scsa.sleepalarm.SleepAlarmApp
 import com.scsa.sleepalarm.core.AppConfig
+import com.scsa.sleepalarm.core.NfcTag
 import com.scsa.sleepalarm.core.SleepState
-import com.scsa.sleepalarm.nfc.TagKind
-import com.scsa.sleepalarm.nfc.tagKind
+import com.scsa.sleepalarm.core.TagType
+import com.scsa.sleepalarm.nfc.TagPayload
+import com.scsa.sleepalarm.nfc.tagPayload
 import com.scsa.sleepalarm.ui.theme.SleepAlarmTheme
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * 알람이 울릴 때 잠금 화면 위에 뜨는 화면. NFC #2(wake)를 읽어야 알람이 꺼진다.
+ * 알람이 울릴 때 잠금 화면 위에 뜨는 화면. 울린 알람에 지정된 기상 태그를 찍어야 꺼진다.
  * 소리는 AlarmService가 내므로 이 화면을 닫아도 소리는 계속 난다.
  */
 class AlarmActivity : ComponentActivity() {
@@ -61,6 +67,10 @@ class AlarmActivity : ComponentActivity() {
     private var nfcStatus by mutableStateOf(NfcStatus.ON)
     private var locked by mutableStateOf(false)
     private var tagMessage by mutableStateOf<String?>(null)
+    private var ringInfo by mutableStateOf<RingInfo?>(null)
+
+    /** 울린 알람의 레이블과 끌 수 있는 태그. 태그를 찍었을 때 다 읽혔을 때까지 기다린다 */
+    private lateinit var ringInfoLoad: Deferred<RingInfo>
 
     /**
      * 디버그 빌드에서만 보이는 테스트용 끄기. v2에는 비상 해제가 없다.
@@ -87,9 +97,13 @@ class AlarmActivity : ComponentActivity() {
             }
         }
 
+        ringInfoLoad = lifecycleScope.async { loadRingInfo().also { ringInfo = it } }
+
         setContent {
             SleepAlarmTheme {
                 AlarmScreen(
+                    labels = ringInfo?.labels.orEmpty(),
+                    tagAliases = ringInfo?.allowedTags?.map { it.alias },
                     nfcStatus = nfcStatus,
                     locked = locked,
                     tagMessage = tagMessage,
@@ -119,18 +133,42 @@ class AlarmActivity : ComponentActivity() {
         super.onPause()
     }
 
-    private fun onTagDiscovered(tag: Tag) {
-        val kind = tag.tagKind()
-        Log.d(AppConfig.LOG_TAG, "알람 화면 태그: $kind")
-        runOnUiThread { handleTag(kind) }
+    /** 울린 알람들의 레이블과 끌 수 있는 태그를 읽는다. 실패해도 등록된 기상 태그로는 끌 수 있게 한다 */
+    private suspend fun loadRingInfo(): RingInfo {
+        val tags = runCatching { app.tagRepository.tags().first() }
+            .onFailure { Log.e(AppConfig.LOG_TAG, "태그 목록 읽기 실패", it) }
+            .getOrDefault(emptyList())
+        val alarms = app.alarmScheduler.ringingAlarmIds.mapNotNull { id ->
+            runCatching { app.alarmRepository.get(id) }
+                .onFailure { Log.e(AppConfig.LOG_TAG, "울린 알람 읽기 실패: $id", it) }
+                .getOrNull()
+        }
+        val wakeIds = tags.filter { it.type == TagType.WAKE }.map { it.id }.toSet()
+        val allowedIds = allowedTagIds(alarms.map { it.tagIds }, wakeIds)
+        return RingInfo(
+            labels = alarms.map { it.label }.filter { it.isNotBlank() }.distinct(),
+            allowedTags = tags.filter { it.id in allowedIds },
+            registeredIds = tags.map { it.id }.toSet(),
+        )
     }
 
-    private fun handleTag(kind: TagKind) {
-        if (app.stateStore.state.value != SleepState.RINGING) return
-        when (kind) {
-            TagKind.WAKE -> AlarmDismisser.dismiss(this)
-            TagKind.BED -> tagMessage = "침대 태그예요. 화장실(현관) 태그를 찍어야 알람이 꺼져요."
-            TagKind.UNKNOWN -> tagMessage = "알 수 없는 태그예요. 화장실(현관) 태그를 찍어 주세요."
+    private fun onTagDiscovered(tag: Tag) {
+        val payload = tag.tagPayload()
+        Log.d(AppConfig.LOG_TAG, "알람 화면 태그: $payload")
+        runOnUiThread { handleTag(payload) }
+    }
+
+    private fun handleTag(payload: TagPayload?) {
+        lifecycleScope.launch {
+            val info = ringInfoLoad.await()
+            if (app.stateStore.state.value != SleepState.RINGING) return@launch
+            val names = info.allowedTags.joinToString { it.alias }
+            when (checkTag(payload, info.allowedTags.map { it.id }.toSet(), info.registeredIds)) {
+                TagCheck.DISMISS -> AlarmDismisser.dismiss(this@AlarmActivity)
+                TagCheck.BED -> tagMessage = "침대 태그예요. $names 태그를 찍어야 알람이 꺼져요."
+                TagCheck.NOT_ASSIGNED -> tagMessage = "이 알람은 $names 태그로만 꺼져요."
+                TagCheck.UNKNOWN -> tagMessage = "등록되지 않은 태그예요. $names 태그를 찍어 주세요."
+            }
         }
     }
 
@@ -154,12 +192,20 @@ class AlarmActivity : ComponentActivity() {
     }
 }
 
+private class RingInfo(
+    val labels: List<String>,
+    val allowedTags: List<NfcTag>,
+    val registeredIds: Set<String>,
+)
+
 private enum class NfcStatus { ON, OFF, UNSUPPORTED }
 
-private val clockFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("a h:mm", Locale.KOREAN)
+private val clockFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("hh:mm a", Locale.US)
 
 @Composable
 private fun AlarmScreen(
+    labels: List<String>,
+    tagAliases: List<String>?,
     nfcStatus: NfcStatus,
     locked: Boolean,
     tagMessage: String?,
@@ -185,12 +231,31 @@ private fun AlarmScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(now.format(clockFormat), style = MaterialTheme.typography.displayLarge)
-            Text("일어날 시간이에요!", style = MaterialTheme.typography.headlineMedium)
             Text(
-                "잠금을 풀고 화장실(현관) 태그를 찍어 주세요",
-                style = MaterialTheme.typography.titleLarge,
+                labels.joinToString().ifEmpty { "일어날 시간이에요!" },
+                style = MaterialTheme.typography.headlineMedium,
                 textAlign = TextAlign.Center,
             )
+
+            // 찍어야 할 태그를 가장 크게 보여 준다
+            when {
+                tagAliases == null -> Unit  // 읽는 중
+                tagAliases.isEmpty() -> Text(
+                    "등록된 기상 태그가 없어요.",
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                )
+                else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("다음 태그 중 하나를 찍어 주세요", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        tagAliases.joinToString(", "),
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
 
             if (tagMessage != null) {
                 Text(tagMessage, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
@@ -224,9 +289,11 @@ private fun AlarmScreen(
 private fun AlarmScreenPreview() {
     SleepAlarmTheme {
         AlarmScreen(
+            labels = listOf("출근"),
+            tagAliases = listOf("화장실", "현관문"),
             nfcStatus = NfcStatus.OFF,
             locked = true,
-            tagMessage = "침대 태그예요. 화장실(현관) 태그를 찍어야 알람이 꺼져요.",
+            tagMessage = "이 알람은 화장실, 현관문 태그로만 꺼져요.",
             onUnlock = {},
             onOpenNfcSettings = {},
         )

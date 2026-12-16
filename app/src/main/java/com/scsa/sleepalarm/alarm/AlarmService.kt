@@ -23,6 +23,13 @@ import com.scsa.sleepalarm.R
 import com.scsa.sleepalarm.SleepAlarmApp
 import com.scsa.sleepalarm.core.AppConfig
 import com.scsa.sleepalarm.core.SleepState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 알람 소리를 USAGE_ALARM으로 반복 재생한다.
@@ -32,6 +39,7 @@ class AlarmService : Service() {
 
     private var player: MediaPlayer? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -47,11 +55,16 @@ class AlarmService : Service() {
         }
 
         acquireWakeLock()
-        startSound()
+        // 알람에서 고른 알람음을 읽는다. 늦거나 실패하면 기본 알람음으로 울린다
+        scope.launch {
+            val chosen = withTimeoutOrNull(SOUND_LOOKUP_TIMEOUT_MS) { chosenSoundUri(app) }
+            startSound(chosen)
+        }
         return START_STICKY
     }
 
     override fun onDestroy() {
+        scope.cancel()
         releaseSound()
         releaseWakeLock()
         super.onDestroy()
@@ -84,7 +97,7 @@ class AlarmService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle("기상 알람")
-            .setContentText("일어날 시간이에요. 화장실(현관) 태그를 찍어 주세요.")
+            .setContentText("일어날 시간이에요. 기상 태그를 찍어 주세요.")
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
@@ -93,7 +106,16 @@ class AlarmService : Service() {
             .build()
     }
 
-    private fun startSound() {
+    /** 울린 알람 중 알람음을 고른 첫 알람의 URI. 없으면 null(기본 알람음) */
+    private suspend fun chosenSoundUri(app: SleepAlarmApp): Uri? = withContext(Dispatchers.IO) {
+        runCatching {
+            app.alarmScheduler.ringingAlarmIds.firstNotNullOfOrNull { app.alarmRepository.get(it)?.soundUri }
+        }.onFailure { Log.w(AppConfig.LOG_TAG, "알람음 읽기 실패", it) }
+            .getOrNull()
+            ?.let(Uri::parse)
+    }
+
+    private fun startSound(chosen: Uri?) {
         if (player?.isPlaying == true) return
         releaseSound()
 
@@ -103,7 +125,7 @@ class AlarmService : Service() {
             .build()
 
         // 기본 알람음이 없거나 열리지 않으면 다음 후보로 넘어간다
-        for (uri in soundCandidates()) {
+        for (uri in (listOfNotNull(chosen) + soundCandidates()).distinct()) {
             try {
                 player = MediaPlayer().apply {
                     setAudioAttributes(attributes)
@@ -154,6 +176,8 @@ class AlarmService : Service() {
         private const val NOTIFICATION_ID = 1001
         /** 해제하지 않아도 1시간 뒤에는 wake lock을 놓는다 */
         private const val WAKE_LOCK_TIMEOUT_MS = 60 * 60_000L
+        /** 고른 알람음을 읽는 데 이보다 오래 걸리면 기본 알람음으로 울린다 */
+        private const val SOUND_LOOKUP_TIMEOUT_MS = 2_000L
 
         /** 소리를 끄고 알림을 없어다. 상태 변경과 기록은 AlarmDismisser가 맡는다. */
         fun stop(context: Context) {

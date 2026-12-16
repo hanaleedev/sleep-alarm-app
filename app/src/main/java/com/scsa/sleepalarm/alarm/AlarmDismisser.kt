@@ -21,8 +21,8 @@ object AlarmDismisser {
     fun dismiss(context: Context) {
         val app = context.applicationContext as SleepAlarmApp
         val wokeAt = Instant.now()
-        // TODO(B5): 울린 알람의 ID를 넘긴다
-        val alarmId: Long? = null
+        // 같은 시각 알람이 여러 개면 첫 번째를 기록한다. 테스트 알람은 null
+        val alarmId = runCatching { app.alarmScheduler.ringingAlarmIds.firstOrNull() }.getOrNull()
         Log.d(AppConfig.LOG_TAG, "알람 해제")
 
         AlarmService.stop(app)
