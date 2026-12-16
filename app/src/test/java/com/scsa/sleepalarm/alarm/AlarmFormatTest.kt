@@ -25,14 +25,14 @@ class AlarmFormatTest {
     }
 
     @Test
-    fun `요일은 고른 순서와 상관없이 월부터 일 순서`() {
+    fun `요일은 고른 순서와 상관없이 일부터 토 순서`() {
         val days = setOf(DayOfWeek.SUNDAY, DayOfWeek.FRIDAY, DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)
-        assertEquals("월 수 금 일", formatDays(days))
+        assertEquals("일 월 수 금", formatDays(days))
     }
 
     @Test
     fun `모든 요일`() {
-        assertEquals("월 화 수 목 금 토 일", formatDays(DayOfWeek.entries.toSet()))
+        assertEquals("일 월 화 수 목 금 토", formatDays(DayOfWeek.entries.toSet()))
     }
 
     @Test
