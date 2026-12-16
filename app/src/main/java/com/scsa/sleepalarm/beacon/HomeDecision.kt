@@ -14,6 +14,7 @@ fun needsTag(check: HomeCheck): Boolean = check == HomeCheck.HOME
 /** 비콘을 스캔할 수 없는 이유. 화면 문구로 쓴다 */
 fun BeaconProblem.message(): String = when (this) {
     BeaconProblem.NOT_SUPPORTED -> "이 기기는 블루투스를 지원하지 않아요."
+    BeaconProblem.NOT_REGISTERED -> "등록된 비콘이 없어요."
     BeaconProblem.NO_PERMISSION -> "근처 기기·위치 권한이 없어요."
     BeaconProblem.NO_BACKGROUND_LOCATION -> "위치 권한이 '항상 허용'이 아니에요."
     BeaconProblem.BLUETOOTH_OFF -> "블루투스가 꺼져 있어요."

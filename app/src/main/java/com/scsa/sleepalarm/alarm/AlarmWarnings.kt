@@ -40,7 +40,7 @@ fun Context.canUseFullScreenIntent(): Boolean =
  * 설정 화면에서 돌아오면 다시 확인한다. 모두 정상이면 아무것도 그리지 않는다.
  */
 @Composable
-fun AlarmWarnings(scheduler: AndroidAlarmScheduler, modifier: Modifier = Modifier) {
+fun AlarmWarnings(scheduler: AndroidAlarmScheduler, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var canSchedule by remember { mutableStateOf(scheduler.canScheduleExact()) }
     var canFullScreen by remember { mutableStateOf(context.canUseFullScreenIntent()) }
@@ -91,7 +91,11 @@ fun AlarmWarnings(scheduler: AndroidAlarmScheduler, modifier: Modifier = Modifie
                 Warning(
                     text = "${beaconWarning.message()} 이대로면 태그 없이 버튼으로 끄는 기본 알람으로 울려요.",
                     button = beaconWarning.settingsLabel(),
-                    onClick = { context.startActivity(beaconWarning.settingsIntent(context)) },
+                    onClick = {
+                        // 비콘 등록은 앱 설정 탭에서 한다
+                        if (beaconWarning == BeaconProblem.NOT_REGISTERED) onOpenSettings()
+                        else context.startActivity(beaconWarning.settingsIntent(context))
+                    },
                 )
             }
             if (!canFullScreen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -120,6 +124,7 @@ private fun Context.packageUri(): Uri = Uri.fromParts("package", packageName, nu
 private fun BeaconProblem.settingsLabel(): String = when (this) {
     BeaconProblem.BLUETOOTH_OFF -> "블루투스 설정"
     BeaconProblem.LOCATION_OFF -> "위치 설정"
+    BeaconProblem.NOT_REGISTERED -> "비콘 등록하러 가기"
     else -> "앱 설정"
 }
 
