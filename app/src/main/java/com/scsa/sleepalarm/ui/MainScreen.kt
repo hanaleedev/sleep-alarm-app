@@ -60,7 +60,11 @@ fun MainScreen(
             .fillMaxSize()
             .padding(innerPadding)
         when (tab) {
-            MainTab.ALARM -> AlarmTabScreen(scheduler = scheduler, modifier = content)
+            MainTab.ALARM -> AlarmTabScreen(
+                scheduler = scheduler,
+                onOpenSettings = { tab = MainTab.SETTINGS },
+                modifier = content,
+            )
             MainTab.SLEEP -> SleepTabScreen(state = state, modifier = content)
             MainTab.SETTINGS -> SettingsTabScreen(onOpenPermissions = onOpenPermissions, modifier = content)
         }
