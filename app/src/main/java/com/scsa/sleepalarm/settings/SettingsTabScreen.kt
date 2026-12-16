@@ -146,7 +146,11 @@ fun SettingsTabScreen(onOpenPermissions: () -> Unit, modifier: Modifier = Modifi
             tag = tag,
             usedBy = alarms.filter { tag.id in it.tagIds },
             onConfirm = {
-                scope.launch { app.tagRepository.delete(tag.id) }
+                scope.launch {
+                    app.tagRepository.delete(tag.id)
+                    // 태그가 0개가 되어 꺼진 알람의 예약을 지운다
+                    app.alarmScheduler.rescheduleAll()
+                }
                 deleteTarget = null
             },
             onDismiss = { deleteTarget = null },
