@@ -7,6 +7,7 @@ import android.util.Log
 import com.scsa.sleepalarm.SleepAlarmApp
 import com.scsa.sleepalarm.core.AppConfig
 import com.scsa.sleepalarm.core.SleepState
+import com.scsa.sleepalarm.sleep.rescheduleBedtimeReminder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -27,7 +28,8 @@ class BootReceiver : BroadcastReceiver() {
                 .onFailure { Log.e(AppConfig.LOG_TAG, "재부팅 후 알람 소리 재시작 실패", it) }
         }
 
-        // TODO(A7): sleep/BedtimeReminder.kt의 rescheduleBedtimeReminder(context) 호출
+        runCatching { rescheduleBedtimeReminder(context) }
+            .onFailure { Log.e(AppConfig.LOG_TAG, "재부팅 후 목표 취침 알림 재예약 실패", it) }
 
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
