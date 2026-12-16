@@ -173,11 +173,6 @@ private fun AlarmEditor(initial: Alarm, isNew: Boolean, onClose: () -> Unit, mod
 
         Text("반복", style = MaterialTheme.typography.titleMedium)
         DaySelector(selected = days, onToggle = { day -> days = if (day in days) days - day else days + day })
-        Text(
-            if (days.isEmpty()) "반복 안 함 · 켜면 다음에 오는 이 시각에 한 번 울려요" else "매주 ${formatDays(days)}",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
 
         OutlinedTextField(
             value = label,
