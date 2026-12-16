@@ -31,7 +31,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** 테스트 카드의 빠른 알람. B1에서 알람 목록이 생기면 카드와 함께 없앤다 */
+/** 테스트 카드의 빠른 알람. M3 전에 카드와 함께 없앤다 */
 private const val TEST_ALARM_DELAY_SECONDS = 5L
 
 private val alarmTimeFormat: DateTimeFormatter =
@@ -50,7 +50,7 @@ private fun Context.openFullScreenIntentSettings() {
     }
 }
 
-/** 알람 설정 화면(B). B1: 1분 뒤 알람과 취소. 시각 선택은 B5에서 추가한다. */
+/** 알람 탭 아래의 테스트 카드(B). 권한 안내, 5초 뒤 알람, 취소. TODO(M3 전): 제거 */
 @Composable
 fun AlarmSettingsSection(scheduler: AndroidAlarmScheduler, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -67,7 +67,7 @@ fun AlarmSettingsSection(scheduler: AndroidAlarmScheduler, modifier: Modifier = 
 
     Card(modifier = modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("알람", style = MaterialTheme.typography.titleLarge)
+            Text("테스트 (시연 전 제거)", style = MaterialTheme.typography.titleMedium)
             Text(
                 nextAlarm?.let { "다음 알람: ${it.atZone(ZoneId.systemDefault()).format(alarmTimeFormat)}" }
                     ?: "예약된 알람이 없습니다."
