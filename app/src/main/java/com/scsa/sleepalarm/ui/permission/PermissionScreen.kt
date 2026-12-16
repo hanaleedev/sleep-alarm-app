@@ -13,7 +13,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -24,11 +26,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,12 +37,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.scsa.sleepalarm.beacon.isBluetoothOn
+import com.scsa.sleepalarm.beacon.isLocationOn
 
-/** 첫 실행 때 요청하는 런타임 권한 */
+/** 팝업으로 요청하는 런타임 권한. 백그라운드 위치는 이것들을 허용한 뒤 따로 요청한다 */
 fun requiredPermissions(): List<String> = buildList {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         add(Manifest.permission.POST_NOTIFICATIONS)
     }
+    add(Manifest.permission.BLUETOOTH_SCAN)
+    add(Manifest.permission.ACCESS_FINE_LOCATION)
+    add(Manifest.permission.ACCESS_COARSE_LOCATION)
 }
 
 fun Context.isGranted(permission: String): Boolean =
@@ -49,23 +55,74 @@ fun Context.isGranted(permission: String): Boolean =
 
 fun Context.allPermissionsGranted(): Boolean = requiredPermissions().all { isGranted(it) }
 
-private data class PermissionItem(val permissions: List<String>, val title: String, val reason: String)
+private const val PREFS_NAME = "permission"
+private const val KEY_INTRO_DONE = "intro_done"
 
-private val permissionItems = buildList {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        add(PermissionItem(listOf(Manifest.permission.POST_NOTIFICATIONS), "알림", "알람과 목표 취침 시각을 알리는 데 필요합니다."))
+/** 맨 처음 실행 때의 권한 안내를 이미 거쳤는지 */
+fun Context.permissionIntroDone(): Boolean =
+    getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_INTRO_DONE, false)
+
+private fun Context.markPermissionIntroDone() {
+    getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_INTRO_DONE, true).apply()
+}
+
+/** 맨 처음 안내 화면에 보여 줄 권한 이름 */
+private val introItems = buildList {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add("알림")
+    add("근처 기기")
+    add("위치 (항상 허용)")
+}
+
+/**
+ * 맨 처음 실행 때 한 번 보여 주는 권한 안내.
+ * 버튼을 누르면 시스템 권한 팝업이 하나씩 뜨고, 위치를 허용했으면 이어서 '항상 허용'을 요청한다.
+ * 거부해도 앱은 계속 쓸 수 있다(알람 목록·비콘 화면에서 다시 안내).
+ */
+@Composable
+fun PermissionIntroScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+
+    fun finish() {
+        context.markPermissionIntroDone()
+        onDone()
+    }
+
+    val backgroundLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        finish()
+    }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        val needBackground = context.isGranted(Manifest.permission.ACCESS_FINE_LOCATION) &&
+            !context.isGranted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        if (needBackground) backgroundLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) else finish()
+    }
+
+    Column(
+        modifier = modifier.padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Spacer(Modifier.height(48.dp))
+        Text("원활한 앱 사용을 위해\n권한 허용이 필요해요.", style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(8.dp))
+        introItems.forEach { Text("• $it", style = MaterialTheme.typography.titleMedium) }
+        Spacer(Modifier.weight(1f))
+        Button(
+            onClick = { launcher.launch(requiredPermissions().toTypedArray()) },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("권한 허용하기") }
     }
 }
 
+/** 설정 탭의 "권한 및 기기 설정 확인"에서 여는 상태 화면 */
 @Composable
 fun PermissionScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     // 값이 바뀌면 화면을 다시 계산하기 위한 신호 (권한 결과, 설정에서 돌아옴)
     var refresh by remember { mutableIntStateOf(0) }
-    var requestedOnce by remember { mutableStateOf(false) }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        requestedOnce = true
+        refresh++
+    }
+    val backgroundLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         refresh++
     }
     LifecycleResumeEffect(Unit) {
@@ -76,6 +133,7 @@ fun PermissionScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
     // refresh가 바뀔 때마다 권한과 기기 상태를 다시 확인한다
     key(refresh) {
     val allGranted = context.allPermissionsGranted()
+    val fineGranted = context.isGranted(Manifest.permission.ACCESS_FINE_LOCATION)
 
     Column(
         modifier = modifier
@@ -84,24 +142,41 @@ fun PermissionScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text("권한 설정", style = MaterialTheme.typography.headlineMedium)
-        Text("알람과 수면 기록을 위해 아래 권한과 기능이 필요합니다.")
 
-        permissionItems.forEach { item ->
-            StatusCard(
-                title = item.title,
-                reason = item.reason,
-                ok = item.permissions.all { context.isGranted(it) },
-            )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            StatusCard("알림", context.isGranted(Manifest.permission.POST_NOTIFICATIONS))
         }
+        StatusCard(
+            "근처 기기·위치",
+            context.isGranted(Manifest.permission.BLUETOOTH_SCAN) && fineGranted,
+        )
+        StatusCard(
+            title = "위치 항상 허용",
+            ok = context.isGranted(Manifest.permission.ACCESS_BACKGROUND_LOCATION),
+            // 백그라운드 위치는 일반 위치를 허용한 뒤에만 요청할 수 있다
+            actionLabel = if (fineGranted) "항상 허용으로 바꾸기" else null,
+            onAction = { backgroundLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) },
+        )
 
         Text("기기 기능", style = MaterialTheme.typography.titleMedium)
+        val nfc = NfcAdapter.getDefaultAdapter(context)
         StatusCard(
-            title = "NFC",
-            reason = if (NfcAdapter.getDefaultAdapter(context) == null) "이 기기는 NFC를 지원하지 않습니다."
-            else "취침 시작과 알람 해제에 필요합니다.",
-            ok = NfcAdapter.getDefaultAdapter(context)?.isEnabled == true,
-            actionLabel = "NFC 설정",
+            title = if (nfc == null) "NFC (지원 안 함)" else "NFC",
+            ok = nfc?.isEnabled == true,
+            actionLabel = if (nfc == null) null else "NFC 설정",
             onAction = { context.startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) },
+        )
+        StatusCard(
+            title = "블루투스",
+            ok = context.isBluetoothOn(),
+            actionLabel = "블루투스 설정",
+            onAction = { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
+        )
+        StatusCard(
+            title = "위치",
+            ok = context.isLocationOn(),
+            actionLabel = "위치 설정",
+            onAction = { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
         )
 
         if (!allGranted) {
@@ -109,27 +184,12 @@ fun PermissionScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
                 onClick = { launcher.launch(requiredPermissions().toTypedArray()) },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("권한 허용하기") }
-        }
-        if (!allGranted && requestedOnce) {
-            Text(
-                "거부한 권한은 앱 설정에서 직접 허용해야 할 수 있습니다.",
-                color = MaterialTheme.colorScheme.error,
-            )
             OutlinedButton(
                 onClick = { context.openAppSettings() },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("앱 설정 열기") }
         }
-        Button(
-            onClick = onDone,
-            modifier = Modifier.fillMaxWidth(),
-            enabled = allGranted,
-        ) { Text("시작하기") }
-        if (!allGranted) {
-            TextButton(onClick = onDone, modifier = Modifier.fillMaxWidth()) {
-                Text("나중에 설정하기")
-            }
-        }
+        TextButton(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("닫기") }
     }
     }
 }
@@ -137,7 +197,6 @@ fun PermissionScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 private fun StatusCard(
     title: String,
-    reason: String,
     ok: Boolean,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
@@ -151,7 +210,6 @@ private fun StatusCard(
                     color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                 )
             }
-            Text(reason, style = MaterialTheme.typography.bodyMedium)
             if (!ok && actionLabel != null && onAction != null) {
                 TextButton(onClick = onAction) { Text(actionLabel) }
             }

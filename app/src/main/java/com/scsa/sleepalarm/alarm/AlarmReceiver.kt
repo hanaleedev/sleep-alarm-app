@@ -6,7 +6,6 @@ import android.content.Intent
 import android.util.Log
 import com.scsa.sleepalarm.SleepAlarmApp
 import com.scsa.sleepalarm.core.AppConfig
-import com.scsa.sleepalarm.core.SleepState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -24,10 +23,9 @@ class AlarmReceiver : BroadcastReceiver() {
 
         runCatching {
             app.alarmScheduler.onFired(alarmIds)
-            app.stateStore.set(SleepState.RINGING)
         }.onFailure { Log.e(AppConfig.LOG_TAG, "알람 수신 후 상태 저장 실패", it) }
 
-        // TODO(B8): 비콘으로 집 확인. 집이 아니면 울리지 않는다
+        // 집 확인과 RINGING 설정은 AlarmService가 한다(집이 아니면 울리지 않는다)
         // setAlarmClock 알람으로 깨어난 경우라 백그라운드에서도 Foreground Service 시작이 허용된다
         context.startForegroundService(Intent(context, AlarmService::class.java))
 

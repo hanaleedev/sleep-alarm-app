@@ -2,6 +2,8 @@ package com.scsa.sleepalarm
 
 import android.app.Application
 import com.scsa.sleepalarm.alarm.AndroidAlarmScheduler
+import com.scsa.sleepalarm.beacon.AndroidHomeBeacon
+import com.scsa.sleepalarm.core.HomeBeacon
 import com.scsa.sleepalarm.core.AlarmRepository
 import com.scsa.sleepalarm.core.PrefsSleepStateStore
 import com.scsa.sleepalarm.core.SleepRepository
@@ -26,6 +28,9 @@ class SleepAlarmApp : Application() {
     /** AlarmScheduler 구현(B). */
     lateinit var alarmScheduler: AndroidAlarmScheduler
         private set
+    /** 비콘으로 집 확인(B, PRD F11). */
+    lateinit var homeBeacon: HomeBeacon
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -35,5 +40,6 @@ class SleepAlarmApp : Application() {
         alarmRepository = RoomAlarmRepository(db)
         sleepRepository = RoomSleepRepository(db)
         alarmScheduler = AndroidAlarmScheduler(this)
+        homeBeacon = AndroidHomeBeacon(this)
     }
 }

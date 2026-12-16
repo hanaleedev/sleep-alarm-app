@@ -147,7 +147,6 @@ fun TagRegisterScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text("NFC 태그 등록", style = MaterialTheme.typography.headlineMedium)
-        Text("빈 NFC 스티커 태그에 앱 정보를 써서 등록해요. 태그에 있던 내용은 지워져요.")
 
         when {
             adapter == null -> Text("이 기기는 NFC를 지원하지 않아요.", color = MaterialTheme.colorScheme.error)

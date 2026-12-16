@@ -124,7 +124,7 @@ fun SleepTabScreen(state: SleepState, modifier: Modifier = Modifier) {
             OutlinedButton(onClick = { editingId = NEW_RECORD }) { Text("기록 추가") }
         }
         if (completed.isEmpty()) {
-            Text("아직 기록이 없어요. 침대 태그를 찍고 자거나, 기록을 직접 추가해 주세요.", style = MaterialTheme.typography.bodyMedium)
+            Text("아직 기록이 없어요.", style = MaterialTheme.typography.bodyMedium)
         }
         Card(modifier = Modifier.fillMaxWidth()) {
             completed.forEach { record ->
@@ -163,10 +163,8 @@ private fun StatusCard(state: SleepState, inProgress: SleepRecord?, zone: ZoneId
                 },
                 style = MaterialTheme.typography.titleLarge,
             )
-            when (state) {
-                SleepState.IDLE -> Text("침대 태그를 찍으면 수면을 시작해요.", style = MaterialTheme.typography.bodyMedium)
-                SleepState.SLEEPING -> TextButton(onClick = onCancel) { Text("취침 취소") }
-                SleepState.RINGING -> Text("기상 태그를 찍어 알람을 꺼 주세요.", style = MaterialTheme.typography.bodyMedium)
+            if (state == SleepState.SLEEPING) {
+                TextButton(onClick = onCancel) { Text("취침 취소") }
             }
         }
     }

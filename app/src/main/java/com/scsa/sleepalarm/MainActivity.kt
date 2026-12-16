@@ -23,7 +23,8 @@ import com.scsa.sleepalarm.core.SleepState
 import com.scsa.sleepalarm.nfc.BedTagHandler
 import com.scsa.sleepalarm.ui.MainScreen
 import com.scsa.sleepalarm.ui.permission.PermissionScreen
-import com.scsa.sleepalarm.ui.permission.allPermissionsGranted
+import com.scsa.sleepalarm.ui.permission.PermissionIntroScreen
+import com.scsa.sleepalarm.ui.permission.permissionIntroDone
 import com.scsa.sleepalarm.ui.theme.SleepAlarmTheme
 import kotlinx.coroutines.launch
 
@@ -61,9 +62,20 @@ class MainActivity : ComponentActivity() {
         setContent {
             SleepAlarmTheme {
                 val state by app.stateStore.state.collectAsStateWithLifecycle()
-                var showPermissions by rememberSaveable { mutableStateOf(!allPermissionsGranted()) }
+                // 맨 처음 실행 때만 권한 안내를 보여 준다. 이후에는 설정 탭에서 권한 화면을 연다
+                var showIntro by rememberSaveable { mutableStateOf(!permissionIntroDone()) }
+                var showPermissions by rememberSaveable { mutableStateOf(false) }
 
-                if (showPermissions) {
+                if (showIntro) {
+                    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                        PermissionIntroScreen(
+                            onDone = { showIntro = false },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding),
+                        )
+                    }
+                } else if (showPermissions) {
                     BackHandler { showPermissions = false }
                     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                         PermissionScreen(

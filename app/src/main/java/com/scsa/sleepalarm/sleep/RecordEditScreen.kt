@@ -93,9 +93,6 @@ fun RecordEditScreen(record: SleepRecord?, onDone: () -> Unit, modifier: Modifie
             else "수면 시간: ${formatSleepDuration(Duration.between(times.startedAt, times.wokeAt))}",
             style = MaterialTheme.typography.titleMedium,
         )
-        if (times.startedAt != null && !times.startedAt.atZone(zone).toLocalDate().isEqual(wakeDate)) {
-            Text("취침은 전날로 저장돼요.", style = MaterialTheme.typography.bodyMedium)
-        }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
         Button(

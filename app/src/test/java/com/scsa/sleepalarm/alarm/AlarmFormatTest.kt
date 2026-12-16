@@ -8,8 +8,8 @@ class AlarmFormatTest {
 
     @Test
     fun `오전 시각은 두 자리 시와 AM`() {
-        assertEquals("07:00 AM", formatAlarmTime(7, 0))
-        assertEquals("09:05 AM", formatAlarmTime(9, 5))
+        assertEquals("7:00 AM", formatAlarmTime(7, 0))
+        assertEquals("9:05 AM", formatAlarmTime(9, 5))
     }
 
     @Test
@@ -20,7 +20,7 @@ class AlarmFormatTest {
 
     @Test
     fun `오후 시각은 12시간제로 PM`() {
-        assertEquals("01:00 PM", formatAlarmTime(13, 0))
+        assertEquals("1:00 PM", formatAlarmTime(13, 0))
         assertEquals("11:59 PM", formatAlarmTime(23, 59))
     }
 

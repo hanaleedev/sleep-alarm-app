@@ -54,13 +54,13 @@ import java.time.DayOfWeek
 import java.time.LocalTime
 import java.util.Locale
 
-private val HOUR_ITEMS = (1..12).map { String.format(Locale.ROOT, "%02d", it) }
+private val HOUR_ITEMS = (1..12).map { it.toString() }
 private val MINUTE_ITEMS = (0..59).map { String.format(Locale.ROOT, "%02d", it) }
 private val AM_PM_ITEMS = listOf("AM", "PM")
 
 /**
  * 알람 상세 (B, F3). [alarmId]가 0이면 새 알람.
- * 시각(휠), 반복 요일(월~일 복수 선택), 레이블, 알람음, 해제할 기상 태그(1개 이상 필수)를 고른다.
+ * 시각(휠), 반복 요일(일~토 복수 선택), 레이블, 알람음, 해제할 기상 태그(1개 이상 필수)를 고른다.
  */
 @Composable
 fun AlarmDetailScreen(alarmId: Long, onClose: () -> Unit, modifier: Modifier = Modifier) {
@@ -196,13 +196,6 @@ private fun AlarmEditor(initial: Alarm, isNew: Boolean, onClose: () -> Unit, mod
             valueIsError = tagIds.isEmpty(),
         )
         HorizontalDivider()
-        if (tagIds.isEmpty()) {
-            Text(
-                "알람을 끌 기상 태그를 1개 이상 골라야 저장할 수 있어요.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
 
         if (showTagDialog) {
             TagPickerDialog(

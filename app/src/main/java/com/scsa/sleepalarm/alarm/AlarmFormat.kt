@@ -12,10 +12,10 @@ fun to12Hour(hour: Int): Pair<Int, Boolean> =
 /** 12시간제(1~12, 오후 여부)를 24시간제 시(0~23)로 바꾼다. */
 fun to24Hour(hour12: Int, isPm: Boolean): Int = hour12 % 12 + if (isPm) 12 else 0
 
-/** 하루 중 시각을 `07:00 AM` 형식으로 바꾼다. */
+/** 하루 중 시각을 `7:00 AM` 형식으로 바꾼다. 시는 앞에 0을 붙이지 않고 분은 두 자리. */
 fun formatAlarmTime(hour: Int, minute: Int): String {
     val (hour12, isPm) = to12Hour(hour)
-    return String.format(Locale.ROOT, "%02d:%02d %s", hour12, minute, if (isPm) "PM" else "AM")
+    return String.format(Locale.ROOT, "%d:%02d %s", hour12, minute, if (isPm) "PM" else "AM")
 }
 
 /** 앱 전체의 요일 표시 순서. 일요일부터 토요일까지(알람 요일, 수면 통계 주간 그래프). */

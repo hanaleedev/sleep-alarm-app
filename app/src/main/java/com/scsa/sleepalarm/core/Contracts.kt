@@ -79,3 +79,17 @@ interface AlarmScheduler {
     /** 켜진 알람의 다음 시각을 모두 다시 예약 */
     suspend fun rescheduleAll()
 }
+
+/** 알람 시각의 집 확인 결과(PRD F11). HOME일 때만 울린다. */
+enum class HomeCheck { HOME, AWAY, UNKNOWN }
+
+/** 비콘을 스캔할 수 없는 이유. 이 상태에서는 UNKNOWN이라 알람이 울리지 않는다. */
+enum class BeaconProblem { NOT_SUPPORTED, NO_PERMISSION, NO_BACKGROUND_LOCATION, BLUETOOTH_OFF, LOCATION_OFF }
+
+/** B 구현. 집 안 비콘으로 집에 있는지 확인한다. 알람은 항상 비콘이 잡힐 때만 울린다(끌 수 없음). */
+interface HomeBeacon {
+    /** 알람 시각(백그라운드)에 스캔할 수 없는 이유. 스캔할 수 있으면 null */
+    fun problem(): BeaconProblem?
+    /** 최대 BEACON_SCAN_TIMEOUT_MS 스캔한다. 잡히면 즉시 HOME */
+    suspend fun check(): HomeCheck
+}
