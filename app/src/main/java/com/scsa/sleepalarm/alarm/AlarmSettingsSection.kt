@@ -93,15 +93,14 @@ fun AlarmSettingsSection(scheduler: AndroidAlarmScheduler, modifier: Modifier = 
             }
 
             Button(
-                onClick = { scheduler.schedule(Instant.now().plusSeconds(TEST_ALARM_DELAY_SECONDS)) },
+                onClick = { scheduler.scheduleTest(Instant.now().plusSeconds(TEST_ALARM_DELAY_SECONDS)) },
                 enabled = canSchedule,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("${TEST_ALARM_DELAY_SECONDS}초 뒤 알람 (테스트)") }
             OutlinedButton(
-                onClick = { scheduler.cancel() },
-                enabled = nextAlarm != null,
+                onClick = { scheduler.cancelTest() },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("알람 취소") }
+            ) { Text("테스트 알람 취소") }
         }
     }
 }

@@ -18,7 +18,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- Android 14+ 알람 소리 Foreground Service 타입. USE_EXACT_ALARM을 가진 알람 앱에 허용된다 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
-    <!-- 재부팅 후 알람·목표 취침 알림 재예약 (B3에서 BootReceiver 등록) -->
+    <!-- 재부팅 후 알람·목표 취침 알림 재예약 (BootReceiver) -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- NFC -->
@@ -73,6 +73,14 @@
         <receiver
             android:name=".alarm.AlarmReceiver"
             android:exported="false" />
+        <!-- 재부팅 후 알람·목표 취침 알림 재예약. BOOT_COMPLETED는 시스템만 보낼 수 있다 -->
+        <receiver
+            android:name=".alarm.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
         <service
             android:name=".alarm.AlarmService"
             android:exported="false"
