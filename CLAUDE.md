@@ -132,9 +132,15 @@ interface AlarmScheduler {             // B 구현
 
 // B8에서 추가
 enum class HomeCheck { HOME, AWAY, UNKNOWN }  // UNKNOWN: 블루투스·위치 꺼짐, 권한 없음, 스캔 오류. HOME만 태그 필수, 나머지는 기본 알람
-enum class BeaconProblem { NOT_SUPPORTED, NO_PERMISSION, NO_BACKGROUND_LOCATION, BLUETOOTH_OFF, LOCATION_OFF }
+enum class BeaconProblem { NOT_SUPPORTED, NOT_REGISTERED, NO_PERMISSION, NO_BACKGROUND_LOCATION, BLUETOOTH_OFF, LOCATION_OFF }
+
+// 설정 → 비콘 연결에서 등록. MAC 필수, UUID·Major·Minor 선택(Major·Minor는 UUID가 있을 때만)
+data class BeaconConfig(val mac: String, val uuid: String? = null, val major: Int? = null, val minor: Int? = null)
 
 interface HomeBeacon {                 // B 구현. 집 확인은 항상 켜져 있다(끄는 설정 없음)
+    val beacon: StateFlow<BeaconConfig?>  // 등록한 비콘, 없으면 null (SharedPreferences)
+    fun register(config: BeaconConfig)
+    fun unregister()
     fun problem(): BeaconProblem?      // 지금 스캔할 수 없는 이유. 없으면 null (경고·알림 문구용)
     suspend fun check(): HomeCheck     // 최대 BEACON_SCAN_TIMEOUT_MS 스캔, 잡히면 즉시 HOME
 }
@@ -146,12 +152,7 @@ object AppConfig {
     const val TAG_WAKE = "wake"        // 태그 내용 "wake:<UUID>"
     const val BEDTIME_EARLIEST_HOUR = 18  // 평균 취침 시각 계산: 이보다 이른 시각은 다음 날로 본다
 
-    // B8에서 추가. v1 비콘 값 그대로
-    const val BEACON_UUID = "e2c56db5-dffb-48d2-b060-d0f5a71096e0"
-    const val BEACON_MAJOR = 0
-    const val BEACON_MINOR = 0
-    const val BEACON_MAC = "AC:23:3F:5B:DE:33"  // 같은 UUID·Major·Minor 비콘이 또 있어 MAC으로 구분. 대문자
-    const val BEACON_SCAN_TIMEOUT_MS = 10_000L
+    const val BEACON_SCAN_TIMEOUT_MS = 10_000L  // 비콘 값은 고정하지 않고 사용자가 등록한다
 }
 ```
 
@@ -178,7 +179,7 @@ object AppConfig {
 ### 비콘 집 확인 (B)
 - 알람 시각에 `AlarmService`가 소리를 내기 전에 한 번만 스캔한다(최대 `BEACON_SCAN_TIMEOUT_MS`). 상시 스캔·별도 감시 서비스는 만들지 않는다.
 - 어느 경우든 울린다. `HOME`이면 기상 태그로만 끄고, `AWAY`와 `UNKNOWN`(블루투스·위치 꺼짐, 권한 없음, 스캔 오류)은 이유와 "알람 끄기" 버튼이 있는 기본 알람으로 울린다. 블루투스·위치·권한 문제는 알람 목록과 비콘 연결 화면에 미리 경고한다. 집 확인을 끄는 설정은 만들지 않는다.
-- 대상 비콘은 UUID·Major·Minor·MAC이 모두 맞아야 한다. 화면이 꺼져도 결과가 오도록 `ScanFilter`를 건다.
+- 대상 비콘은 등록한 MAC이 맞아야 하고, UUID·Major·Minor를 등록했으면 그 값도 맞아야 한다. 등록된 비콘이 없으면 `NOT_REGISTERED`(기본 알람). 화면이 꺼져도 결과가 오도록 `ScanFilter`를 건다.
 - `BLUETOOTH_SCAN`에 `neverForLocation`을 붙이지 않는다(iBeacon이 걸러짐). 위치 권한과 `ACCESS_BACKGROUND_LOCATION`(위치 '항상 허용')이 필요하다. 백그라운드에서 시작된 FGS는 location 타입을 쓸 수 없어 `FOREGROUND_SERVICE_LOCATION`은 쓰지 않는다.
 - iBeacon 파싱과 판정 규칙(스캔 결과 → 울림 여부)은 Android에 의존하지 않는 함수로 분리해 단위 테스트를 쓴다.
 - Android 14 이상에서는 `canUseFullScreenIntent()`를 확인하고, 꺼져 있으면 설정 화면으로 안내한다.

@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import com.scsa.sleepalarm.core.BeaconConfig
 import org.junit.Test
 import java.util.UUID
 
@@ -79,24 +80,32 @@ class IBeaconParserTest {
         assertNull(IBeaconParser.parse(iBeaconData().copyOf(22)))
     }
 
-    @Test
-    fun parseTargetAcceptsOnlyTargetUuid() {
-        val other = UUID.fromString("fda50693-a4e2-4fb1-afcf-c6eb07647825")
+    private val mac = "AC:23:3F:5B:DE:33"
 
-        assertNotNull(IBeaconParser.parseTarget(iBeaconData(), uuid))
-        assertNull(IBeaconParser.parseTarget(iBeaconData(), other))
+    @Test
+    fun matchesWithMacOnlyAcceptsAnyData() {
+        // UUID를 등록하지 않으면 MAC 필터만으로 인정한다
+        assertTrue(IBeaconParser.matches(null, BeaconConfig(mac)))
+        assertTrue(IBeaconParser.matches(iBeaconData(), BeaconConfig(mac)))
     }
 
     @Test
-    fun parseTargetRejectsOtherMajorOrMinor() {
-        // 같은 UUID를 쓰는 다른 팀 비콘
-        assertNull(IBeaconParser.parseTarget(iBeaconData(major = byteArrayOf(0x00, 0x01)), uuid, 0, 0))
-        assertNull(IBeaconParser.parseTarget(iBeaconData(minor = byteArrayOf(0x27, 0x0F)), uuid, 0, 0))
-        assertNotNull(
-            IBeaconParser.parseTarget(
-                iBeaconData(major = byteArrayOf(0x0A, 0x8C), minor = byteArrayOf(0x00, 0x01)), uuid, 2700, 1,
-            )
-        )
+    fun matchesChecksUuidWhenRegistered() {
+        val other = "fda50693-a4e2-4fb1-afcf-c6eb07647825"
+
+        assertTrue(IBeaconParser.matches(iBeaconData(), BeaconConfig(mac, uuid.toString())))
+        assertFalse(IBeaconParser.matches(iBeaconData(), BeaconConfig(mac, other)))
+        assertFalse(IBeaconParser.matches(null, BeaconConfig(mac, uuid.toString())))
+    }
+
+    @Test
+    fun matchesChecksMajorMinorOnlyWhenRegistered() {
+        val data = iBeaconData(major = byteArrayOf(0x0A, 0x8C), minor = byteArrayOf(0x00, 0x01))
+
+        assertTrue(IBeaconParser.matches(data, BeaconConfig(mac, uuid.toString(), 2700, 1)))
+        assertTrue(IBeaconParser.matches(data, BeaconConfig(mac, uuid.toString(), 2700, null)))
+        assertFalse(IBeaconParser.matches(data, BeaconConfig(mac, uuid.toString(), 0, null)))
+        assertFalse(IBeaconParser.matches(data, BeaconConfig(mac, uuid.toString(), null, 2)))
     }
 
     @Test
@@ -108,11 +117,19 @@ class IBeaconParserTest {
 
     @Test
     fun filterMaskIgnoresOnlyTxPower() {
-        val mask = IBeaconParser.filterMask()
+        val mask = IBeaconParser.filterMask(hasMajor = true, hasMinor = true)
 
-        assertEquals(IBeaconParser.filterData().size, mask.size)
+        assertEquals(IBeaconParser.filterData(uuid, 0, 0).size, mask.size)
         assertTrue(mask.copyOfRange(0, 22).all { it == 0xFF.toByte() })
         assertEquals(0.toByte(), mask[22])
+    }
+
+    @Test
+    fun filterMaskSkipsUnregisteredMajorMinor() {
+        val mask = IBeaconParser.filterMask(hasMajor = false, hasMinor = false)
+
+        assertTrue(mask.copyOfRange(0, 18).all { it == 0xFF.toByte() })
+        assertTrue(mask.copyOfRange(18, 23).all { it == 0.toByte() })
     }
 
     /** Android ScanFilter와 같은 방식: (data & mask) == (filter & mask) */
@@ -122,7 +139,7 @@ class IBeaconParserTest {
     @Test
     fun filterMatchesTargetWithAnyTxPower() {
         val filter = IBeaconParser.filterData(uuid, 0, 0)
-        val mask = IBeaconParser.filterMask()
+        val mask = IBeaconParser.filterMask(hasMajor = true, hasMinor = true)
 
         assertTrue(filterMatches(iBeaconData(txPower = 0xB0), filter, mask))
         assertTrue(filterMatches(iBeaconData(txPower = 0xC5), filter, mask))
@@ -131,15 +148,17 @@ class IBeaconParserTest {
     @Test
     fun filterRejectsOtherMajorOrMinor() {
         val filter = IBeaconParser.filterData(uuid, 0, 0)
-        val mask = IBeaconParser.filterMask()
+        val mask = IBeaconParser.filterMask(hasMajor = true, hasMinor = true)
 
         assertFalse(filterMatches(iBeaconData(major = byteArrayOf(0x00, 0x01)), filter, mask))
         assertFalse(filterMatches(iBeaconData(minor = byteArrayOf(0x01, 0x00)), filter, mask))
     }
 
     @Test
-    fun targetUuidFromAppConfigIgnoresCase() {
-        assertEquals(UUID.fromString("E2C56DB5-DFFB-48D2-B060-D0F5A71096E0"), IBeaconParser.TARGET_UUID)
-        assertNotNull(IBeaconParser.parseTarget(iBeaconData()))
+    fun filterWithoutMajorMinorAcceptsAnyMajorMinor() {
+        val filter = IBeaconParser.filterData(uuid, null, null)
+        val mask = IBeaconParser.filterMask(hasMajor = false, hasMinor = false)
+
+        assertTrue(filterMatches(iBeaconData(major = byteArrayOf(0x12, 0x34), minor = byteArrayOf(0x56, 0x78)), filter, mask))
     }
 }

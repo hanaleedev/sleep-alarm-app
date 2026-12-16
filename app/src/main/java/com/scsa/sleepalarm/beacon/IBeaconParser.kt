@@ -1,6 +1,6 @@
 package com.scsa.sleepalarm.beacon
 
-import com.scsa.sleepalarm.core.AppConfig
+import com.scsa.sleepalarm.core.BeaconConfig
 import java.nio.ByteBuffer
 import java.util.UUID
 
@@ -25,9 +25,6 @@ object IBeaconParser {
     private const val LENGTH: Byte = 0x15
     private const val DATA_SIZE = 23
 
-    /** 비교할 비콘 UUID. UUID 객체로 비교하므로 대소문자와 상관없다. */
-    val TARGET_UUID: UUID = UUID.fromString(AppConfig.BEACON_UUID)
-
     fun parse(data: ByteArray?): IBeacon? {
         if (data == null || data.size < DATA_SIZE) return null
         if (data[0] != TYPE || data[1] != LENGTH) return null
@@ -41,30 +38,37 @@ object IBeaconParser {
         return IBeacon(uuid, major, minor, txPower)
     }
 
-    /** 대상 비콘(UUID·Major·Minor가 모두 같음)일 때만 결과를 돌려준다. */
-    fun parseTarget(
-        data: ByteArray?,
-        target: UUID = TARGET_UUID,
-        major: Int = AppConfig.BEACON_MAJOR,
-        minor: Int = AppConfig.BEACON_MINOR,
-    ): IBeacon? =
-        parse(data)?.takeIf { it.uuid == target && it.major == major && it.minor == minor }
+    /**
+     * MAC이 같은 기기에서 받은 제조사 데이터가 등록한 비콘인지.
+     * UUID를 등록하지 않았으면 MAC만으로 인정한다. 등록했으면 UUID와(넣은 경우) Major·Minor가 같아야 한다.
+     */
+    fun matches(data: ByteArray?, config: BeaconConfig): Boolean {
+        val uuid = config.uuid ?: return true
+        val beacon = parse(data) ?: return false
+        return beacon.uuid == UUID.fromString(uuid) &&
+            (config.major == null || beacon.major == config.major) &&
+            (config.minor == null || beacon.minor == config.minor)
+    }
 
-    /** ScanFilter.setManufacturerData용 데이터: `02 15` + UUID + Major + Minor, TxPower 자리는 0 */
-    fun filterData(
-        target: UUID = TARGET_UUID,
-        major: Int = AppConfig.BEACON_MAJOR,
-        minor: Int = AppConfig.BEACON_MINOR,
-    ): ByteArray =
+    /** ScanFilter.setManufacturerData용 데이터: `02 15` + UUID + Major + Minor, 비교하지 않는 자리는 0 */
+    fun filterData(uuid: UUID, major: Int?, minor: Int?): ByteArray =
         ByteBuffer.allocate(DATA_SIZE)
             .put(TYPE)
             .put(LENGTH)
-            .putLong(target.mostSignificantBits)
-            .putLong(target.leastSignificantBits)
-            .putShort(major.toShort())
-            .putShort(minor.toShort())
+            .putLong(uuid.mostSignificantBits)
+            .putLong(uuid.leastSignificantBits)
+            .putShort((major ?: 0).toShort())
+            .putShort((minor ?: 0).toShort())
             .array()
 
-    /** ScanFilter용 마스크: 앞 22바이트(`02 15` + UUID + Major + Minor)를 비교하고 TxPower는 무시 */
-    fun filterMask(): ByteArray = ByteArray(DATA_SIZE) { i -> if (i < 22) 0xFF.toByte() else 0 }
+    /** ScanFilter용 마스크: `02 15` + UUID는 항상, Major·Minor는 등록한 경우만 비교. TxPower는 무시 */
+    fun filterMask(hasMajor: Boolean, hasMinor: Boolean): ByteArray = ByteArray(DATA_SIZE) { i ->
+        val compare = when (i) {
+            in 0..17 -> true
+            18, 19 -> hasMajor
+            20, 21 -> hasMinor
+            else -> false
+        }
+        if (compare) 0xFF.toByte() else 0
+    }
 }

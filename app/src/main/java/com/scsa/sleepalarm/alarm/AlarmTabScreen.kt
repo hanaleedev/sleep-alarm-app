@@ -84,7 +84,13 @@ fun AlarmTabScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
         ) {
-            item { AlarmWarnings(scheduler = scheduler, modifier = Modifier.padding(bottom = 8.dp)) }
+            item {
+                AlarmWarnings(
+                    scheduler = scheduler,
+                    onOpenSettings = onOpenSettings,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
 
             if (!hasWakeTag) {
                 item { NoWakeTagCard(onOpenSettings = onOpenSettings) }
