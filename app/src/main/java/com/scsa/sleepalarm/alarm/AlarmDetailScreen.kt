@@ -228,11 +228,11 @@ private fun AlarmEditor(initial: Alarm, isNew: Boolean, onClose: () -> Unit, mod
     }
 }
 
-/** 월~일 원형 버튼. 여러 개를 고를 수 있다. */
+/** 일~토 원형 버튼. 여러 개를 고를 수 있다. */
 @Composable
 private fun DaySelector(selected: Set<DayOfWeek>, onToggle: (DayOfWeek) -> Unit) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        DayOfWeek.entries.forEach { day ->
+        DAYS_SUNDAY_FIRST.forEach { day ->
             val isSelected = day in selected
             Box(
                 modifier = Modifier

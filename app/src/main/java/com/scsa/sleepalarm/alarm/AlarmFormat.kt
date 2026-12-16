@@ -18,9 +18,12 @@ fun formatAlarmTime(hour: Int, minute: Int): String {
     return String.format(Locale.ROOT, "%02d:%02d %s", hour12, minute, if (isPm) "PM" else "AM")
 }
 
-/** 반복 요일을 월~일 순서로 `월 수 금`처럼 바꾼다. 비어 있으면(1회 알람) 빈 문자열. */
+/** 앱 전체의 요일 표시 순서. 일요일부터 토요일까지(알람 요일, 수면 통계 주간 그래프). */
+val DAYS_SUNDAY_FIRST: List<DayOfWeek> = listOf(DayOfWeek.SUNDAY) + DayOfWeek.entries.filter { it != DayOfWeek.SUNDAY }
+
+/** 반복 요일을 일~토 순서로 `일 월 수 금`처럼 바꾼다. 비어 있으면(1회 알람) 빈 문자열. */
 fun formatDays(days: Set<DayOfWeek>): String =
-    DayOfWeek.entries.filter { it in days }.joinToString(" ") { it.koreanShort() }
+    DAYS_SUNDAY_FIRST.filter { it in days }.joinToString(" ") { it.koreanShort() }
 
 /** 요일 한 글자. 알람 상세의 요일 선택(B2)에서도 쓴다. */
 fun DayOfWeek.koreanShort(): String = when (this) {
