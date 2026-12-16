@@ -1,6 +1,5 @@
 package com.scsa.sleepalarm.settings
 
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.scsa.sleepalarm.SleepAlarmApp
+import com.scsa.sleepalarm.beacon.BeaconSettingsScreen
 import com.scsa.sleepalarm.core.Alarm
 import com.scsa.sleepalarm.core.NfcTag
 import com.scsa.sleepalarm.core.TagType
@@ -51,6 +51,7 @@ fun SettingsTabScreen(onOpenPermissions: () -> Unit, modifier: Modifier = Modifi
     val wakeTags = tags.filter { it.type == TagType.WAKE }
 
     var registering by rememberSaveable { mutableStateOf(false) }
+    var showBeacon by rememberSaveable { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<NfcTag?>(null) }
     var deleteTarget by remember { mutableStateOf<NfcTag?>(null) }
 
@@ -64,6 +65,11 @@ fun SettingsTabScreen(onOpenPermissions: () -> Unit, modifier: Modifier = Modifi
         return
     }
 
+    if (showBeacon) {
+        BeaconSettingsScreen(onBack = { showBeacon = false }, modifier = modifier)
+        return
+    }
+
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
@@ -71,7 +77,6 @@ fun SettingsTabScreen(onOpenPermissions: () -> Unit, modifier: Modifier = Modifi
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text("설정", style = MaterialTheme.typography.headlineMedium)
-        Text("게스트로 사용 중", style = MaterialTheme.typography.titleMedium)
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(vertical = 8.dp)) {
@@ -115,13 +120,9 @@ fun SettingsTabScreen(onOpenPermissions: () -> Unit, modifier: Modifier = Modifi
         }
 
         Card(modifier = Modifier.fillMaxWidth()) {
-            // TODO(B9): B의 BeaconSettingsScreen(onBack)을 연다
             ListItem(
                 headlineContent = { Text("비콘 연결") },
-                supportingContent = { Text("준비 중") },
-                modifier = Modifier.clickable {
-                    Toast.makeText(context, "비콘 연결 화면은 준비 중이에요.", Toast.LENGTH_SHORT).show()
-                },
+                modifier = Modifier.clickable { showBeacon = true },
             )
         }
 

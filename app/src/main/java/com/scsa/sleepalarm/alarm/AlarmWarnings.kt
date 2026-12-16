@@ -25,6 +25,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.scsa.sleepalarm.SleepAlarmApp
+import com.scsa.sleepalarm.beacon.message
+import com.scsa.sleepalarm.beacon.settingsIntent
+import com.scsa.sleepalarm.core.BeaconProblem
 
 /** Android 14 이상에서는 사용자가 전체 화면 알림을 끌 수 있다. 13 이하는 항상 true. */
 fun Context.canUseFullScreenIntent(): Boolean =
@@ -41,15 +45,19 @@ fun AlarmWarnings(scheduler: AndroidAlarmScheduler, modifier: Modifier = Modifie
     var canSchedule by remember { mutableStateOf(scheduler.canScheduleExact()) }
     var canFullScreen by remember { mutableStateOf(context.canUseFullScreenIntent()) }
     var canNotify by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
+    val homeBeacon = (context.applicationContext as SleepAlarmApp).homeBeacon
+    var beaconProblem by remember { mutableStateOf(homeBeacon.problem()) }
 
     LifecycleResumeEffect(Unit) {
         canSchedule = scheduler.canScheduleExact()
         canFullScreen = context.canUseFullScreenIntent()
         canNotify = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        beaconProblem = homeBeacon.problem()
         onPauseOrDispose { }
     }
 
-    if (canSchedule && canFullScreen && canNotify) return
+    val beaconWarning = beaconProblem
+    if (canSchedule && canFullScreen && canNotify && beaconWarning == null) return
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -79,6 +87,13 @@ fun AlarmWarnings(scheduler: AndroidAlarmScheduler, modifier: Modifier = Modifie
                     },
                 )
             }
+            if (beaconWarning != null) {
+                Warning(
+                    text = "${beaconWarning.message()} 이대로면 태그 없이 버튼으로 끄는 기본 알람으로 울려요.",
+                    button = beaconWarning.settingsLabel(),
+                    onClick = { context.startActivity(beaconWarning.settingsIntent(context)) },
+                )
+            }
             if (!canFullScreen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 Warning(
                     text = "전체 화면 알림 권한이 꺼져 있어 잠금 화면에 알람 화면이 뜨지 않아요. 소리는 울려요.",
@@ -101,3 +116,10 @@ private fun Warning(text: String, button: String, onClick: () -> Unit) {
 }
 
 private fun Context.packageUri(): Uri = Uri.fromParts("package", packageName, null)
+
+private fun BeaconProblem.settingsLabel(): String = when (this) {
+    BeaconProblem.BLUETOOTH_OFF -> "블루투스 설정"
+    BeaconProblem.LOCATION_OFF -> "위치 설정"
+    else -> "앱 설정"
+}
+

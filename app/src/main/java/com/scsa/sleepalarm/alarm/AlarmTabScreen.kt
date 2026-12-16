@@ -85,14 +85,13 @@ fun AlarmTabScreen(
             contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
         ) {
             item { AlarmWarnings(scheduler = scheduler, modifier = Modifier.padding(bottom = 8.dp)) }
-            // TODO(B8): 집 확인이 켜져 있는데 블루투스·위치가 꺼져 있거나 권한이 없으면 경고 카드
 
             if (!hasWakeTag) {
                 item { NoWakeTagCard(onOpenSettings = onOpenSettings) }
             } else if (alarms.isEmpty()) {
                 item {
                     Text(
-                        "알람이 없어요. 오른쪽 위 +를 눌러 추가하세요.",
+                        "알람이 없어요.",
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.padding(vertical = 24.dp),
                     )
@@ -145,7 +144,6 @@ private fun NoWakeTagCard(onOpenSettings: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("설정에서 기상 태그를 먼저 등록하세요.", style = MaterialTheme.typography.titleMedium)
-            Text("알람은 기상 태그를 찍어야만 꺼져요. 태그가 있어야 알람을 만들 수 있어요.")
             Button(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) { Text("설정으로 이동") }
         }
     }

@@ -19,7 +19,7 @@ import java.time.LocalTime
 import java.util.Locale
 
 // 알람 상세 화면과 같은 휠 모양 (시 : 분  AM/PM)
-private val HOUR_ITEMS = (1..12).map { String.format(Locale.ROOT, "%02d", it) }
+private val HOUR_ITEMS = (1..12).map { it.toString() }
 private val MINUTE_ITEMS = (0..59).map { String.format(Locale.ROOT, "%02d", it) }
 private val AM_PM_ITEMS = listOf("AM", "PM")
 

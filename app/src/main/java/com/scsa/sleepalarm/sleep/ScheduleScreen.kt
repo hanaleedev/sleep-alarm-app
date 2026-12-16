@@ -68,11 +68,6 @@ fun ScheduleScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 }
                 Text("목표 취침 시각", style = MaterialTheme.typography.bodyLarge)
                 TimeWheel(initial = time, onChange = { time = it })
-                Text(
-                    if (enabled) "매일 이 시각에 \"잘 시간이에요\" 알림을 보내요. 이미 수면 중이면 보내지 않아요."
-                    else "알림이 꺼져 있어요.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
             }
         }
 

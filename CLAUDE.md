@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-NFC 태그로 취침을 기록하고, 침대 밖 태그를 찍어야만 꺼지는 강제 기상 알람 + 수면 통계 안드로이드 앱. 알람은 집 안 비콘이 잡힐 때만 울린다. 2명이 2일 안에 **시연 가능한 앱**을 만든다.
+NFC 태그로 취침을 기록하고, 침대 밖 태그를 찍어야만 꺼지는 강제 기상 알람 + 수면 통계 안드로이드 앱. 알람 시각에 집 안 비콘이 안 잡히면 버튼으로 끄는 기본 알람으로 울린다. 2명이 2일 안에 **시연 가능한 앱**을 만든다.
 요구사항과 완료 기준은 `PRD.md`(v2.1)에 있다. 기능을 만들기 전에 해당 항목(F1~F11)을 먼저 읽는다.
 
 > v2에서 비콘과 취침 감시를 없앴다. `BedtimeService`, `ZoneTracker`, `ZoneState`, `BEDTIME_WATCH`는 다시 만들지 않는다.
@@ -130,12 +130,12 @@ interface AlarmScheduler {             // B 구현
     suspend fun rescheduleAll()        // 켜진 알람의 다음 시각을 모두 다시 예약
 }
 
-// 아래는 B8에서 추가한다(아직 코드에 없음)
-enum class HomeCheck { HOME, AWAY, UNKNOWN }  // UNKNOWN: 블루투스·위치 꺼짐, 권한 없음, 스캔 오류. HOME만 울린다
+// B8에서 추가
+enum class HomeCheck { HOME, AWAY, UNKNOWN }  // UNKNOWN: 블루투스·위치 꺼짐, 권한 없음, 스캔 오류. HOME만 태그 필수, 나머지는 기본 알람
+enum class BeaconProblem { NOT_SUPPORTED, NO_PERMISSION, NO_BACKGROUND_LOCATION, BLUETOOTH_OFF, LOCATION_OFF }
 
-interface HomeBeacon {                 // B 구현
-    val onlyAtHome: StateFlow<Boolean> // 설정 "집에 있을 때만 울리기", 기본 true (SharedPreferences)
-    fun setOnlyAtHome(enabled: Boolean)
+interface HomeBeacon {                 // B 구현. 집 확인은 항상 켜져 있다(끄는 설정 없음)
+    fun problem(): BeaconProblem?      // 지금 스캔할 수 없는 이유. 없으면 null (경고·알림 문구용)
     suspend fun check(): HomeCheck     // 최대 BEACON_SCAN_TIMEOUT_MS 스캔, 잡히면 즉시 HOME
 }
 
@@ -169,16 +169,17 @@ object AppConfig {
 - 흐름은 `AlarmReceiver` → `AlarmService` → 전체 화면 알림 → `AlarmActivity`다.
 - 소리는 `AlarmService`에서 `USAGE_ALARM`으로 반복 재생한다. 화면을 닫거나 알림을 지워도 소리는 계속 나야 한다.
 - **비상 해제와 다시 알림은 없다.** 지정된 기상 태그로만 끈다.
+  - 예외: 비콘이 안 잡혀(`AWAY`, `UNKNOWN`) 기본 알람으로 울리면 알람 화면에 "알람 끄기" 버튼을 보여 준다. 해제 방식은 `AndroidAlarmScheduler.basicReason`에 저장한다.
   - 개발용 예외: 디버그 빌드에서만 보이는 `AlarmActivity`의 "테스트용 끄기"와 알람 탭의 "5초 뒤 알람 (테스트)" 카드. M3 전에 제거한다. 새로 만들지 않는다.
 - **끄기 전에는 알람 화면에서 벗어날 수 없다.** 뒤로 가기는 막고, 상태가 `RINGING`일 때 앱·알림을 열면 `AlarmActivity`로 보낸다. 홈으로 나가면 전체 화면 알림으로 다시 띄운다. 화면 고정(Lock Task)은 쓰지 않는다.
 - 알람 화면에는 찍어야 할 태그 별칭을 가장 크게 보여 준다. 사진·영상은 넣지 않는다.
-- NFC, DB에 오류가 있어도 알람은 울려야 한다. DB 저장에 실패해도 알람 해제는 완료한다. (예외: 비콘으로 집에 있는지 확인되지 않으면 울리지 않는다. 아래 비콘 규칙)
+- NFC, DB, 비콘에 오류가 있어도 알람은 울려야 한다. DB 저장에 실패해도 알람 해제는 완료한다.
 
 ### 비콘 집 확인 (B)
 - 알람 시각에 `AlarmService`가 소리를 내기 전에 한 번만 스캔한다(최대 `BEACON_SCAN_TIMEOUT_MS`). 상시 스캔·별도 감시 서비스는 만들지 않는다.
-- `HOME`일 때만 울린다. `AWAY`와 `UNKNOWN`(블루투스·위치 꺼짐, 권한 없음, 스캔 오류)은 울리지 않고, 이유를 담은 알림("집 밖이라…", "블루투스가 꺼져 있어…")을 보낸 뒤 다음 시각을 예약한다(1회 알람은 끔). 블루투스·위치·권한 문제는 알람 목록과 비콘 연결 화면에 미리 경고한다. 설정에서 집 확인을 끄면 항상 울린다.
+- 어느 경우든 울린다. `HOME`이면 기상 태그로만 끄고, `AWAY`와 `UNKNOWN`(블루투스·위치 꺼짐, 권한 없음, 스캔 오류)은 이유와 "알람 끄기" 버튼이 있는 기본 알람으로 울린다. 블루투스·위치·권한 문제는 알람 목록과 비콘 연결 화면에 미리 경고한다. 집 확인을 끄는 설정은 만들지 않는다.
 - 대상 비콘은 UUID·Major·Minor·MAC이 모두 맞아야 한다. 화면이 꺼져도 결과가 오도록 `ScanFilter`를 건다.
-- `BLUETOOTH_SCAN`에 `neverForLocation`을 붙이지 않는다(iBeacon이 걸러짐). 위치 권한과 `FOREGROUND_SERVICE_LOCATION`이 필요하다.
+- `BLUETOOTH_SCAN`에 `neverForLocation`을 붙이지 않는다(iBeacon이 걸러짐). 위치 권한과 `ACCESS_BACKGROUND_LOCATION`(위치 '항상 허용')이 필요하다. 백그라운드에서 시작된 FGS는 location 타입을 쓸 수 없어 `FOREGROUND_SERVICE_LOCATION`은 쓰지 않는다.
 - iBeacon 파싱과 판정 규칙(스캔 결과 → 울림 여부)은 Android에 의존하지 않는 함수로 분리해 단위 테스트를 쓴다.
 - Android 14 이상에서는 `canUseFullScreenIntent()`를 확인하고, 꺼져 있으면 설정 화면으로 안내한다.
 - 다음 울릴 시각 계산은 Android에 의존하지 않는 함수로 분리해 단위 테스트를 쓴다.

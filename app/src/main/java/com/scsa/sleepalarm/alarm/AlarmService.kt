@@ -24,6 +24,9 @@ import com.scsa.sleepalarm.R
 import com.scsa.sleepalarm.SleepAlarmApp
 import com.scsa.sleepalarm.core.AppConfig
 import com.scsa.sleepalarm.core.SleepState
+import com.scsa.sleepalarm.beacon.basicReason
+import com.scsa.sleepalarm.beacon.needsTag
+import com.scsa.sleepalarm.core.HomeCheck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,23 +48,66 @@ class AlarmService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // 서비스가 시작되면 5초 안에 startForeground를 불러야 하므로 가장 먼저 호출한다
-        startInForeground()
-
         val app = application as SleepAlarmApp
+        val ringing = app.stateStore.state.value == SleepState.RINGING
+
         // 프로세스가 죽었다가 재시작(intent == null)됐는데 이미 해제된 상태라면 다시 울리지 않는다
-        if (intent == null && app.stateStore.state.value != SleepState.RINGING) {
+        if (intent == null && !ringing) {
+            startInForeground(CHECK_ID, buildCheckingNotification(this))  // 5초 안에 불러야 한다
             stopSelf()
             return START_NOT_STICKY
         }
 
         acquireWakeLock()
+        when {
+            // 이미 울리는 중(재부팅, 프로세스 재시작)이면 다시 확인하지 않고 울린다
+            ringing -> startRinging(app)
+            // 확인 중에 또 불렸으면 기다린다
+            checking -> Unit
+            else -> {
+                // 집 확인 동안에는 조용한 알림만 둔다. 전체 화면 알림은 울릴 때 띄운다
+                startInForeground(CHECK_ID, buildCheckingNotification(this))
+                checking = true
+                scope.launch { checkHomeThenRing(app) }
+            }
+        }
+        return START_STICKY
+    }
+
+    private var checking = false
+
+    /**
+     * 비콘을 한 번 스캔한 뒤 항상 울린다. 비콘이 잡히면 기상 태그로만 끄고,
+     * 안 잡히거나 블루투스·위치가 꺼져 확인할 수 없으면 끄기 버튼이 있는 기본 알람으로 울린다.
+     */
+    private suspend fun checkHomeThenRing(app: SleepAlarmApp) {
+        val beacon = app.homeBeacon
+        val check = runCatching { beacon.check() }
+            .onFailure { Log.e(AppConfig.LOG_TAG, "집 확인 실패", it) }
+            .getOrDefault(HomeCheck.UNKNOWN)
+        checking = false
+
+        val reason = if (needsTag(check)) null else basicReason(check, beacon.problem())
+        Log.d(AppConfig.LOG_TAG, "집 확인 $check → ${reason ?: "태그로만 해제"}")
+        // 알람 화면이 RINGING을 보고 뜨므로 해제 방식을 먼저 저장한다
+        runCatching { app.alarmScheduler.basicReason = reason }
+            .onFailure { Log.e(AppConfig.LOG_TAG, "해제 방식 저장 실패", it) }
+        runCatching { app.stateStore.set(SleepState.RINGING) }
+            .onFailure { Log.e(AppConfig.LOG_TAG, "울림 상태 저장 실패", it) }
+        startRinging(app)
+    }
+
+    private fun startRinging(app: SleepAlarmApp) {
+        val basic = runCatching { app.alarmScheduler.basicReason != null }.getOrDefault(false)
+        val text = if (basic) "일어날 시간이에요. 끄기 버튼으로 끌 수 있어요."
+        else "일어날 시간이에요. 기상 태그를 찍어 주세요."
+        startInForeground(NOTIFICATION_ID, buildAlarmNotification(this, text))
+        getSystemService(NotificationManager::class.java).cancel(CHECK_ID)
         // 알람에서 고른 알람음을 읽는다. 늦거나 실패하면 기본 알람음으로 울린다
         scope.launch {
             val chosen = withTimeoutOrNull(SOUND_LOOKUP_TIMEOUT_MS) { chosenSoundUri(app) }
             startSound(chosen)
         }
-        return START_STICKY
     }
 
     override fun onDestroy() {
@@ -71,18 +117,13 @@ class AlarmService : Service() {
         super.onDestroy()
     }
 
-    private fun startInForeground() {
+    private fun startInForeground(id: Int, notification: Notification) {
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
         } else {
             0
         }
-        ServiceCompat.startForeground(
-            this,
-            NOTIFICATION_ID,
-            buildAlarmNotification(this, "일어날 시간이에요. 기상 태그를 찍어 주세요."),
-            type,
-        )
+        ServiceCompat.startForeground(this, id, notification, type)
     }
 
     /** 울린 알람 중 알람음을 고른 첫 알람의 URI. 없으면 null(기본 알람음) */
@@ -154,6 +195,8 @@ class AlarmService : Service() {
         private const val CHANNEL_ID = "alarm"
         private const val NOTIFICATION_ID = 1001
         private const val REMINDER_ID = 1002
+        private const val CHECK_ID = 1003
+        private const val CHECK_CHANNEL_ID = "alarm_check"
         /** 해제하지 않아도 1시간 뒤에는 wake lock을 놓는다 */
         private const val WAKE_LOCK_TIMEOUT_MS = 60 * 60_000L
         /** 고른 알람음을 읽는 데 이보다 오래 걸리면 기본 알람음으로 울린다 */
@@ -178,6 +221,20 @@ class AlarmService : Service() {
 
         fun cancelReminder(context: Context) {
             context.getSystemService(NotificationManager::class.java).cancel(REMINDER_ID)
+        }
+
+        /** 집 확인 중에 띄우는 조용한 알림(헤드업 없음) */
+        private fun buildCheckingNotification(context: Context): Notification {
+            val channel = NotificationChannel(CHECK_CHANNEL_ID, "알람 준비", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "알람 시각에 집에 있는지 확인하는 동안 잠깐 표시됩니다."
+            }
+            context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+            return NotificationCompat.Builder(context, CHECK_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setContentTitle("알람 준비 중")
+                .setContentText("집에 있는지 확인하고 있어요.")
+                .setOngoing(true)
+                .build()
         }
 
         private fun buildAlarmNotification(context: Context, text: String): Notification {

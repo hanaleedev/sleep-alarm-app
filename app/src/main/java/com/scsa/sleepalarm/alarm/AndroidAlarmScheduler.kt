@@ -43,6 +43,18 @@ class AndroidAlarmScheduler(context: Context) : AlarmScheduler {
     val ringingAlarmIds: List<Long>
         get() = prefs.getString(KEY_RINGING_IDS, null).toIds()
 
+    /**
+     * 지금 울리는 알람이 기본 알람(끄기 버튼으로 해제)이면 그 이유, 태그로만 끄는 알람이면 null.
+     * AlarmService가 비콘 확인 뒤 RINGING으로 바꾸기 전에 저장한다. 재부팅해도 유지된다.
+     */
+    var basicReason: String?
+        get() = prefs.getString(KEY_BASIC_REASON, null)
+        set(value) {
+            prefs.edit().apply {
+                if (value == null) remove(KEY_BASIC_REASON) else putString(KEY_BASIC_REASON, value)
+            }.commit()
+        }
+
     /** Android 12에서는 사용자가 정확한 알람을 허용해야 한다. 13 이상은 USE_EXACT_ALARM으로 항상 true. */
     fun canScheduleExact(): Boolean = alarmManager.canScheduleExactAlarms()
 
@@ -140,6 +152,7 @@ class AndroidAlarmScheduler(context: Context) : AlarmScheduler {
         private const val PREFS_NAME = "alarm"
         private const val KEY_NEXT_ALARM = "next_alarm_at"
         private const val KEY_RINGING_IDS = "ringing_alarm_ids"
+        private const val KEY_BASIC_REASON = "basic_reason"
         private const val REQUEST_ALARM = 0
         private const val REQUEST_TEST = 1
     }

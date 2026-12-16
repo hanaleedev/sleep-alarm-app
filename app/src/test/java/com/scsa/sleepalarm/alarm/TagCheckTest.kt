@@ -3,6 +3,8 @@ package com.scsa.sleepalarm.alarm
 import com.scsa.sleepalarm.core.TagType
 import com.scsa.sleepalarm.nfc.TagPayload
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TagCheckTest {
@@ -14,17 +16,17 @@ class TagCheckTest {
     private val registeredWake = setOf("wake-1", "wake-2")
 
     @Test
-    fun `지정된 기상 태그면 해제`() {
-        assertEquals(TagCheck.DISMISS, checkTag(toilet, setOf("wake-1"), registered))
+    fun `지정된 기상 태그면 일치`() {
+        assertEquals(TagCheck.MATCH, checkTag(toilet, setOf("wake-1"), registered))
     }
 
     @Test
-    fun `지정되지 않은 기상 태그는 해제하지 않는다`() {
+    fun `지정되지 않은 기상 태그는 일치하지 않는다`() {
         assertEquals(TagCheck.NOT_ASSIGNED, checkTag(door, setOf("wake-1"), registered))
     }
 
     @Test
-    fun `침대 태그는 해제하지 않는다`() {
+    fun `침대 태그는 일치하지 않는다`() {
         assertEquals(TagCheck.BED, checkTag(bed, setOf("wake-1"), registered))
     }
 
@@ -41,18 +43,37 @@ class TagCheckTest {
 
     @Test
     fun `같은 시각 알람들의 태그를 합친다`() {
-        val allowed = allowedTagIds(listOf(setOf("wake-1"), setOf("wake-2")), registeredWake)
-        assertEquals(setOf("wake-1", "wake-2"), allowed)
+        val rule = dismissRule(listOf(setOf("wake-1"), setOf("wake-2")), registeredWake)
+        assertEquals(DismissRule(setOf("wake-1", "wake-2"), needAll = true), rule)
     }
 
     @Test
-    fun `삭제된 태그는 허용 목록에서 빠진다`() {
-        assertEquals(setOf("wake-1"), allowedTagIds(listOf(setOf("wake-1", "wake-old")), registeredWake))
+    fun `삭제된 태그는 조건에서 빠진다`() {
+        val rule = dismissRule(listOf(setOf("wake-1", "wake-old")), registeredWake)
+        assertEquals(DismissRule(setOf("wake-1"), needAll = true), rule)
     }
 
     @Test
-    fun `지정 태그를 알 수 없으면 등록된 기상 태그 전부를 허용한다`() {
-        assertEquals(registeredWake, allowedTagIds(emptyList(), registeredWake))
-        assertEquals(registeredWake, allowedTagIds(listOf(setOf("wake-old")), registeredWake))
+    fun `지정 태그를 알 수 없으면 등록된 기상 태그 중 하나`() {
+        assertEquals(DismissRule(registeredWake, needAll = false), dismissRule(emptyList(), registeredWake))
+        assertEquals(DismissRule(registeredWake, needAll = false), dismissRule(listOf(setOf("wake-old")), registeredWake))
+    }
+
+    @Test
+    fun `태그가 두 개면 둘 다 찍어야 꺼진다`() {
+        val rule = DismissRule(setOf("wake-1", "wake-2"), needAll = true)
+        assertFalse(isDismissed(emptySet(), rule))
+        assertFalse(isDismissed(setOf("wake-1"), rule))
+        assertTrue(isDismissed(setOf("wake-1", "wake-2"), rule))
+    }
+
+    @Test
+    fun `태그가 하나면 그것만 찍으면 꺼진다`() {
+        assertTrue(isDismissed(setOf("wake-1"), DismissRule(setOf("wake-1"), needAll = true)))
+    }
+
+    @Test
+    fun `지정 태그를 알 수 없을 때는 하나만 찍어도 꺼진다`() {
+        assertTrue(isDismissed(setOf("wake-2"), DismissRule(registeredWake, needAll = false)))
     }
 }
