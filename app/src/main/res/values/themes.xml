@@ -2,8 +2,8 @@
     <!-- 실제 색은 Compose 테마(ui/theme)에서 정한다. 창 배경은 앱 배경색과 같게 둔다. -->
     <style name="Theme.Sleepalarm" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/app_background</item>
-        <!-- Android 12부터 앱을 열 때 시스템이 시작 화면을 띄운다. 끌 수 없어서 앱 배경색만 보이게 한다 -->
+        <!-- Android 12부터 앱을 열 때 시스템이 시작 화면을 띄운다. 앱 배경색 위에 앱 아이콘을 보여 준다 -->
         <item name="android:windowSplashScreenBackground">@color/app_background</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
     </style>
 </resources>

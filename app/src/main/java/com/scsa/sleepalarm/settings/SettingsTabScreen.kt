@@ -1,5 +1,6 @@
 package com.scsa.sleepalarm.settings
 
+import com.scsa.sleepalarm.ui.theme.BbeonTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,7 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import com.scsa.sleepalarm.ui.theme.BbeonCard
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.runtime.collectAsState
@@ -52,6 +53,14 @@ import com.scsa.sleepalarm.core.Alarm
 import com.scsa.sleepalarm.core.NfcTag
 import com.scsa.sleepalarm.core.TagType
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import com.scsa.sleepalarm.ui.theme.AppPalette
+import com.scsa.sleepalarm.ui.theme.ThemeStore
+import com.scsa.sleepalarm.ui.theme.colors
 
 /** 설정 탭에서 여는 하위 화면 */
 private enum class SettingsPage { MAIN, NFC, BEACON, PERMISSION, TUTORIAL }
@@ -59,17 +68,25 @@ private enum class SettingsPage { MAIN, NFC, BEACON, PERMISSION, TUTORIAL }
 /**
  * 설정 탭 (A): NFC 태그 연결, 비콘 연결, 권한 설정 항목. 누르면 각 화면을 연다.
  * [startWithTagRegister]면 기상 태그 등록 화면부터 연다(알람 상세의 "태그 등록하기").
+ * [startWithBeacon]이면 비콘 화면부터 연다(알람 목록 경고의 "비콘 등록").
  */
 @Composable
 fun SettingsTabScreen(
     modifier: Modifier = Modifier,
     startWithTagRegister: Boolean = false,
+    startWithBeacon: Boolean = false,
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as SleepAlarmApp
     val scope = rememberCoroutineScope()
     var page by rememberSaveable {
-        mutableStateOf(if (startWithTagRegister) SettingsPage.NFC else SettingsPage.MAIN)
+        mutableStateOf(
+            when {
+                startWithTagRegister -> SettingsPage.NFC
+                startWithBeacon -> SettingsPage.BEACON
+                else -> SettingsPage.MAIN
+            }
+        )
     }
 
     // 불러오기 전(null)에는 "태그 없음"을 보여 주지 않는다
@@ -132,6 +149,8 @@ fun SettingsTabScreen(
             SettingsEntry("사용 튜토리얼", onClick = { page = SettingsPage.TUTORIAL }) {
                 Text("앱 사용법 다시 보기")
             }
+
+            ThemePicker()
         }
 
         SettingsPage.TUTORIAL -> {
@@ -167,7 +186,7 @@ fun SettingsTabScreen(
             SubScreenHeader("NFC 태그") { page = SettingsPage.MAIN }
 
             // 기상 태그를 위에, 침대 태그를 아래에 따로된 카드로 둔다
-            Card(modifier = Modifier.fillMaxWidth()) {
+            BbeonCard(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(vertical = 8.dp)) {
                 SectionTitle("기상 태그")
                 if (wakeTags.isEmpty()) {
@@ -184,7 +203,7 @@ fun SettingsTabScreen(
             }
             }
 
-            Card(modifier = Modifier.fillMaxWidth()) {
+            BbeonCard(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(vertical = 8.dp)) {
                 SectionTitle("침대 태그")
                 if (bedTag != null) {
@@ -241,7 +260,7 @@ private fun SettingsEntry(
     warning: String? = null,
     status: @Composable () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    BbeonCard(modifier = Modifier.fillMaxWidth()) {
         ListItem(
             headlineContent = { Text(title, style = MaterialTheme.typography.titleLarge) },
             supportingContent = status,
@@ -254,6 +273,56 @@ private fun SettingsEntry(
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             modifier = Modifier.clickable(onClick = onClick),
         )
+    }
+}
+
+/** 테마 색 고르기. 누르면 앱 전체 색이 바로 바뀐다 */
+@Composable
+private fun ThemePicker() {
+    val context = LocalContext.current
+    val current by remember { ThemeStore.palette(context) }.collectAsState()
+    BbeonCard(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("테마", style = MaterialTheme.typography.titleLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AppPalette.entries.forEach { palette ->
+                    val colors = palette.colors()
+                    val selected = palette == current
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(if (selected) colors.primarySoft else BbeonTheme.colors.overlay.copy(alpha = 0.05f))
+                            .border(
+                                1.dp,
+                                if (selected) colors.primary else Color.Transparent,
+                                MaterialTheme.shapes.small,
+                            )
+                            .clickable { ThemeStore.set(context, palette) }
+                            .padding(horizontal = 12.dp, vertical = 14.dp),
+                    ) {
+                        // 포인트 색과 보조 색을 겹쳐 보여 준다
+                        Box {
+                            Box(Modifier.size(18.dp).clip(CircleShape).background(colors.primary))
+                            Box(
+                                Modifier
+                                    .padding(start = 10.dp)
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.secondary)
+                            )
+                        }
+                        Text(
+                            palette.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) colors.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

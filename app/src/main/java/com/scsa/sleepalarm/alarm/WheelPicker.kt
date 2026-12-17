@@ -1,5 +1,6 @@
 package com.scsa.sleepalarm.alarm
 
+import com.scsa.sleepalarm.ui.theme.BbeonTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
@@ -35,12 +37,13 @@ private val ITEM_HEIGHT = 44.dp
 /** 휠에 보이는 칸 수(홀수). 가운데 칸이 선택값이다 */
 private const val VISIBLE_COUNT = 5
 
-/** 휠 글자 모양. 시간 사이의 ":"도 같은 모양으로 쓴다 */
+/** 휠 글자 모양(굵은 숫자). 시간 사이의 ":"도 같은 모양으로 쓴다 */
 @Composable
-fun wheelTextStyle(): TextStyle = MaterialTheme.typography.titleLarge
+fun wheelTextStyle(): TextStyle = MaterialTheme.typography.headlineMedium
 
 /**
- * 휠 여러 개(시·분·AM/PM)를 가로로 묶는 줄. 가운데 선택 칸에 회색 띠 하나를 깔아 세 휠을 함께 감싼다.
+ * 휠 여러 개(시·분·AM/PM)를 가로로 묶는 줄. 가운데 선택 칸에 옐은 띠 하나를 깔아 휠을 함께 감싼다.
+ * 카드 위에서도 보이도록 띠는 반투명 흰색으로 칠한다.
  */
 @Composable
 fun WheelRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
@@ -50,7 +53,7 @@ fun WheelRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> 
                 .align(Alignment.Center)
                 .fillMaxWidth()
                 .height(ITEM_HEIGHT)
-                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
+                .background(BbeonTheme.colors.overlay.copy(alpha = 0.06f), RoundedCornerShape(12.dp))
         )
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, content = content)
     }

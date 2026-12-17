@@ -1,5 +1,6 @@
 package com.scsa.sleepalarm.ui.tutorial
 
+import androidx.compose.foundation.border
 import android.content.Context
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
@@ -195,10 +196,15 @@ private fun AppIconPicture() {
     Box(
         Modifier
             .size(160.dp)
-            .clip(RoundedCornerShape(36.dp))
-            .background(Color.White),
+            .clip(RoundedCornerShape(36.dp)),
         contentAlignment = Alignment.Center,
     ) {
+        // 앱 아이콘과 같은 어두운 배경 위에 아이콘 모양을 겹친다
+        Image(
+            painterResource(R.drawable.ic_launcher_background),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+        )
         Image(
             painterResource(R.drawable.ic_launcher_foreground),
             contentDescription = null,
@@ -213,7 +219,8 @@ private fun CircleIcon(@DrawableRes icon: Int, size: Dp) {
         Modifier
             .size(size)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primaryContainer),
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

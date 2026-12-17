@@ -3,10 +3,25 @@ package com.scsa.sleepalarm.alarm
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
-import android.media.RingtoneManager
-import android.net.Uri
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.scsa.sleepalarm.R
+import com.scsa.sleepalarm.ui.theme.BbeonColors
+import com.scsa.sleepalarm.ui.theme.BbeonTheme
+import com.scsa.sleepalarm.ui.theme.bbeonCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -52,26 +67,21 @@ import com.scsa.sleepalarm.SleepAlarmApp
 import com.scsa.sleepalarm.core.Alarm
 import com.scsa.sleepalarm.core.NfcTag
 import com.scsa.sleepalarm.core.TagType
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
 import java.time.LocalTime
 import java.util.Locale
 
 private val HOUR_ITEMS = (1..12).map { it.toString() }
 private val MINUTE_ITEMS = (0..59).map { String.format(Locale.ROOT, "%02d", it) }
-private val AM_PM_ITEMS = listOf("AM", "PM")
 
 private const val DEFAULT_LABEL = "알람"
-/** 휴대폰 기본 알람음의 이름을 읽지 못했을 때 보여 주는 이름 */
-private const val DEFAULT_SOUND_TITLE = "기본"
 private const val NO_TAG_TITLE = "선택 안 함"
 
 /**
  * 알람 상세 (B, F3). [alarmId]가 0이면 새 알람.
- * 시각(휠), 반복 요일(일~토 복수 선택), 레이블, 알람음(번쩍 알람음 또는 시스템 알람음),
- * 해제할 기상 태그(없으면 끄기 버튼으로 끄는 기본 알람)를 고른다.
+ * 시각(휠), 반복 요일(일~토 복수 선택), 레이블, 해제할 기상 태그(없으면 끄기 버튼으로 끄는 기본 알람),
+ * 알람음(번쩍 사운드) 순서로 고른다.
  * 기상 태그가 하나도 없을 때 태그 팝업에서 등록을 고르면 [onRegisterTag]로 설정의 태그 등록 화면을 연다.
  */
 @Composable
@@ -125,18 +135,21 @@ private fun AlarmEditor(
     var isPm by remember { mutableStateOf(initialPm) }
     var days by remember { mutableStateOf(initial.days) }
     var label by remember { mutableStateOf(initial.label) }
-    var soundUri by remember { mutableStateOf(initial.soundUri) }
+    // 새 알람은 첫 번째 번쩍 사운드로 시작한다. 예전에 기본·시스템 알람음으로 저장한 알람은 곡을 고르기 전까지 그대로 울린다
+    var soundUri by remember {
+        mutableStateOf(if (isNew) BBEON_SOUNDS.first().uri(context) else initial.soundUri)
+    }
 
     val tags by remember { app.tagRepository.tags() }.collectAsStateWithLifecycle(initialValue = emptyList())
     val wakeTags = tags.filter { it.type == TagType.WAKE }
     var chosenTagIds by remember { mutableStateOf(initial.tagIds) }
     var showLabelDialog by remember { mutableStateOf(false) }
     var showTagDialog by remember { mutableStateOf(false) }
-    var showSoundDialog by remember { mutableStateOf(false) }
     // 지워진 태그는 빼고 등록된 기상 태그만 저장한다. 비어 있으면 끄기 버튼으로 끄는 기본 알람
     val tagIds = chosenTagIds.filter { id -> wakeTags.any { it.id == id } }.toSet()
 
-    val soundName = remember(soundUri) { context.ringtoneTitle(soundUri) }
+    val colors = BbeonTheme.colors
+    val preview = rememberSoundPreview()
 
     fun save() {
         scope.launch {
@@ -162,57 +175,106 @@ private fun AlarmEditor(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onClose) { Text("취소") }
+        // 취소 · 제목 · 저장(포인트 색 버튼)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
             Text(
-                if (isNew) "알람 추가" else "알람 편집",
-                style = MaterialTheme.typography.titleLarge,
+                "취소",
+                fontWeight = FontWeight.SemiBold,
+                color = BbeonTheme.colors.overlay.copy(alpha = 0.5f),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable(onClick = onClose)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+            Text(
+                if (isNew) "새 알람" else "알람 편집",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = ::save) { Text("저장") }
-        }
-
-        // 시각: 시 : 분  AM/PM
-        WheelRow {
-            WheelPicker(
-                items = HOUR_ITEMS,
-                initialIndex = initialHour12 - 1,
-                onSelect = { hour12 = it + 1 },
-                modifier = Modifier.weight(1f),
-                cyclic = true,
-            )
-            Text(":", style = wheelTextStyle())
-            WheelPicker(
-                items = MINUTE_ITEMS,
-                initialIndex = initial.minute,
-                onSelect = { minute = it },
-                modifier = Modifier.weight(1f),
-                cyclic = true,
-            )
-            WheelPicker(
-                items = AM_PM_ITEMS,
-                initialIndex = if (initialPm) 1 else 0,
-                onSelect = { isPm = it == 1 },
-                modifier = Modifier.weight(1f),
+            Text(
+                "저장",
+                fontWeight = FontWeight.ExtraBold,
+                color = colors.onPrimary,
+                modifier = Modifier
+                    .shadow(10.dp, RoundedCornerShape(50), ambientColor = colors.glowPrimary, spotColor = colors.glowPrimary)
+                    .clip(RoundedCornerShape(50))
+                    .background(colors.primary)
+                    .clickable(onClick = ::save)
+                    .padding(horizontal = 18.dp, vertical = 7.dp),
             )
         }
 
-        Text("반복", style = MaterialTheme.typography.titleMedium)
+        // 시각: 시 : 분 휠과 AM/PM 알약 버튼을 한 카드에
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .bbeonCard(colors)
+                .padding(horizontal = 12.dp),
+        ) {
+            WheelRow(modifier = Modifier.weight(1f)) {
+                WheelPicker(
+                    items = HOUR_ITEMS,
+                    initialIndex = initialHour12 - 1,
+                    onSelect = { hour12 = it + 1 },
+                    modifier = Modifier.weight(1f),
+                    cyclic = true,
+                )
+                Text(":", style = wheelTextStyle(), color = colors.primary)
+                WheelPicker(
+                    items = MINUTE_ITEMS,
+                    initialIndex = initial.minute,
+                    onSelect = { minute = it },
+                    modifier = Modifier.weight(1f),
+                    cyclic = true,
+                )
+            }
+            AmPmPills(isPm = isPm, onChange = { isPm = it }, colors = colors)
+        }
+
+        SectionLabel("반복")
         DaySelector(selected = days, onToggle = { day -> days = if (day in days) days - day else days + day })
 
-        // 레이블·알람음·해제할 태그는 같은 모양의 줄로 두고, 누르면 팝업에서 고른다
-        Column {
-            HorizontalDivider()
+        // 레이블·해제할 태그는 같은 모양의 줄로 두고, 누르면 팝업에서 고른다
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .bbeonCard(colors)
+                .padding(horizontal = 16.dp)
+        ) {
             SettingRow(title = "레이블", value = label.trim().ifEmpty { DEFAULT_LABEL }) { showLabelDialog = true }
-            HorizontalDivider()
-            SettingRow(title = "알람음", value = soundName) { showSoundDialog = true }
-            HorizontalDivider()
+            HorizontalDivider(color = BbeonTheme.colors.overlay.copy(alpha = 0.05f))
             SettingRow(
                 title = "해제할 태그",
                 value = wakeTags.filter { it.id in tagIds }.joinToString { it.alias }.ifEmpty { NO_TAG_TITLE },
             ) { showTagDialog = true }
-            HorizontalDivider()
+        }
+
+        // 알람음은 번쩍 사운드에서만 고른다. 누르면 선택하고 미리 듣기, 다시 누르면 멈춤
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                painterResource(R.drawable.ic_music),
+                contentDescription = null,
+                tint = colors.primary,
+                modifier = Modifier.size(16.dp),
+            )
+            SectionLabel("번쩍 사운드", Modifier.padding(start = 6.dp))
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            BBEON_SOUNDS.forEach { sound ->
+                val uri = sound.uri(context)
+                SoundCard(
+                    sound = sound,
+                    selected = soundUri == uri,
+                    playing = preview.playing == uri,
+                    colors = colors,
+                ) {
+                    soundUri = uri
+                    if (preview.playing == uri) preview.stop() else preview.play(uri)
+                }
+            }
         }
 
         if (showLabelDialog) {
@@ -220,14 +282,6 @@ private fun AlarmEditor(
                 current = label,
                 onConfirm = { label = it; showLabelDialog = false },
                 onDismiss = { showLabelDialog = false },
-            )
-        }
-
-        if (showSoundDialog) {
-            SoundPickerDialog(
-                current = soundUri,
-                onConfirm = { soundUri = it; showSoundDialog = false },
-                onDismiss = { showSoundDialog = false },
             )
         }
 
@@ -259,33 +313,203 @@ private fun AlarmEditor(
     }
 }
 
-/** 일~토 원형 버튼. 여러 개를 고를 수 있다. */
+/** 일~토 둥근 사각 버튼. 여러 개를 고를 수 있고, 고른 요일은 포인트 색으로 칠한다. */
 @Composable
 private fun DaySelector(selected: Set<DayOfWeek>, onToggle: (DayOfWeek) -> Unit) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    val colors = BbeonTheme.colors
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         DAYS_SUNDAY_FIRST.forEach { day ->
             val isSelected = day in selected
+            val shape = RoundedCornerShape(12.dp)
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                    .weight(1f)
+                    .height(40.dp)
+                    .then(
+                        if (isSelected) {
+                            Modifier.shadow(8.dp, shape, ambientColor = colors.glowPrimary, spotColor = colors.glowPrimary)
+                        } else {
+                            Modifier
+                        }
                     )
+                    .clip(shape)
+                    .background(if (isSelected) colors.primary else BbeonTheme.colors.overlay.copy(alpha = 0.05f))
                     .clickable { onToggle(day) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     day.koreanShort(),
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (isSelected) colors.onPrimary else BbeonTheme.colors.overlay.copy(alpha = 0.4f),
                 )
             }
         }
     }
+}
+
+/** AM/PM 알약 버튼 두 개를 세로로. 고른 쪽을 포인트 색으로 칠한다 */
+@Composable
+private fun AmPmPills(isPm: Boolean, onChange: (Boolean) -> Unit, colors: BbeonColors) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 4.dp, end = 4.dp)) {
+        listOf(false to "AM", true to "PM").forEach { (pm, text) ->
+            val selected = pm == isPm
+            Text(
+                text,
+                fontWeight = if (selected) FontWeight.Black else FontWeight.Bold,
+                fontSize = 13.sp,
+                color = if (selected) colors.onPrimary else BbeonTheme.colors.overlay.copy(alpha = 0.35f),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (selected) colors.primary else BbeonTheme.colors.overlay.copy(alpha = 0.05f))
+                    .clickable { onChange(pm) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
+/** 작은 구역 제목(반복, 번쩍 사운드) */
+@Composable
+private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = BbeonTheme.colors.overlay.copy(alpha = 0.8f),
+        modifier = modifier,
+    )
+}
+
+/**
+ * 번쩍 사운드 카드: 곡 제목, 파형 막대(장식), 오른쪽 동그라미(선택되면 체크, 아니면 재생).
+ * 미리 듣기 중이면 파형 막대가 움직인다.
+ */
+@Composable
+private fun SoundCard(
+    sound: BbeonSound,
+    selected: Boolean,
+    playing: Boolean,
+    colors: BbeonColors,
+    onClick: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .bbeonCard(colors, highlighted = selected, shape = RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                sound.title,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Waveform(
+                seed = sound.resName,
+                color = if (selected) colors.primary else BbeonTheme.colors.overlay.copy(alpha = 0.22f),
+                animate = playing,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(if (selected) colors.primary else BbeonTheme.colors.overlay.copy(alpha = 0.08f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(if (selected) R.drawable.ic_check else R.drawable.ic_play),
+                contentDescription = if (selected) "선택됨" else "미리 듣기",
+                tint = if (selected) colors.onPrimary else BbeonTheme.colors.text,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+}
+
+/** 곡마다 다른(항상 같은) 높이의 장식용 파형 막대 12개. [animate]면 높이가 출렁인다 */
+@Composable
+private fun Waveform(seed: String, color: Color, animate: Boolean, modifier: Modifier = Modifier) {
+    val heights = remember(seed) {
+        val random = java.util.Random(seed.hashCode().toLong())
+        List(12) { 0.35f + random.nextFloat() * 0.65f }
+    }
+    val phase = if (animate) {
+        rememberInfiniteTransition(label = "wave").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(600), RepeatMode.Reverse),
+            label = "phase",
+        ).value
+    } else {
+        0f
+    }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.height(16.dp),
+    ) {
+        heights.forEachIndexed { i, h ->
+            // 재생 중이면 막대마다 엇갈리게 줄었다 늘었다 한다
+            val f = if (i % 2 == 0) phase else 1f - phase
+            val height = if (animate) h * (0.55f + 0.45f * f) else h
+            Box(
+                Modifier
+                    .width(3.dp)
+                    .fillMaxHeight(height)
+                    .clip(RoundedCornerShape(50))
+                    .background(color)
+            )
+        }
+    }
+}
+
+/** 미리 듣기 플레이어. 한 번에 한 곡만 재생하고, 알람과 같은 USAGE_ALARM으로 휴대폰 알람 음량에 맞춘다 */
+private class SoundPreview(private val context: Context) {
+    /** 지금 미리 듣기 중인 URI. 없으면 null */
+    var playing by mutableStateOf<String?>(null)
+        private set
+    private var player: MediaPlayer? = null
+
+    fun stop() {
+        // release()만 불러도 재생이 멈춘다
+        player?.release()
+        player = null
+        playing = null
+    }
+
+    fun play(uri: String) {
+        stop()
+        val next = MediaPlayer()
+        runCatching {
+            next.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
+            next.setDataSource(context, uri.toUri())
+            next.prepare()
+            next.start()
+        }.onSuccess {
+            player = next
+            playing = uri
+            next.setOnCompletionListener { if (player === next) stop() }
+        }.onFailure { next.release() }  // 못 열면 미리 듣기만 안 되고 선택은 그대로 된다
+    }
+}
+
+/** 화면(또는 팝업)을 떠나면 미리 듣기를 멈추는 플레이어 */
+@Composable
+private fun rememberSoundPreview(): SoundPreview {
+    val context = LocalContext.current
+    val preview = remember { SoundPreview(context) }
+    DisposableEffect(Unit) { onDispose { preview.stop() } }
+    return preview
 }
 
 /** 레이블 입력 팝업. 비워 두면 "알람"으로 저장한다. */
@@ -373,119 +597,6 @@ private fun SettingRow(title: String, value: String, onClick: () -> Unit) {
     }
 }
 
-/** 시스템 알람음 한 개: 이름과 알람에 저장할 URI */
-private class SystemSound(val title: String, val uri: String)
-
-/** 휴대폰 설정에서 고른 기본 알람음의 실제 URI. 없거나 읽지 못하면 null */
-private fun Context.defaultAlarmUri(): Uri? =
-    runCatching { RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM) }.getOrNull()
-
-/** 휴대폰 기본 알람음의 이름(예: 실제 곡 이름). 읽지 못하면 "기본" */
-private fun Context.defaultAlarmTitle(): String =
-    defaultAlarmUri()?.let { uri -> runCatching { RingtoneManager.getRingtone(this, uri)?.getTitle(this) }.getOrNull() }
-        ?: DEFAULT_SOUND_TITLE
-
-/** 같은 소리 파일인지. URI 뒤의 ?title= 같은 값은 보지 않는다 */
-private fun sameSound(a: Uri, b: Uri): Boolean =
-    a.scheme == b.scheme && a.authority == b.authority && a.path == b.path
-
-/**
- * 휴대폰에 들어 있는 시스템 알람음 목록. 읽지 못하면 빈 목록.
- * 기본 알람음과 같은 소리는 맨 위 기본 줄과 겹치므로 뺀다.
- */
-private fun Context.systemAlarmSounds(): List<SystemSound> = runCatching {
-    val defaultUri = defaultAlarmUri()
-    val manager = RingtoneManager(this).apply { setType(RingtoneManager.TYPE_ALARM) }
-    val cursor = manager.cursor
-    buildList {
-        while (cursor.moveToNext()) {
-            val uri = manager.getRingtoneUri(cursor.position) ?: continue
-            if (defaultUri != null && sameSound(uri, defaultUri)) continue
-            add(SystemSound(cursor.getString(RingtoneManager.TITLE_COLUMN_INDEX), uri.toString()))
-        }
-    }
-}.getOrDefault(emptyList())
-
-/**
- * 알람음 선택 팝업. "번쩍 알람음"과 "시스템 알람음"을 한 목록에 보여 준다.
- * 누르면 미리 듣기를 하고, 확인을 눌러야 반영된다.
- * 시스템 알람음 맨 위는 휴대폰 기본 알람음(곡 이름으로 표시)이고 null로 저장한다.
- */
-@Composable
-private fun SoundPickerDialog(
-    current: String?,
-    onConfirm: (String?) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val context = LocalContext.current
-    var selection by remember { mutableStateOf(current) }
-    val preview = remember { mutableStateOf<MediaPlayer?>(null) }
-    val systemSounds by produceState(initialValue = emptyList<SystemSound>()) {
-        value = withContext(Dispatchers.IO) { context.systemAlarmSounds() }
-    }
-    val defaultTitle by produceState(initialValue = DEFAULT_SOUND_TITLE) {
-        value = withContext(Dispatchers.IO) { context.defaultAlarmTitle() }
-    }
-
-    fun stopPreview() {
-        // release()만 불러도 재생이 멈춘다
-        preview.value?.release()
-        preview.value = null
-    }
-
-    // 알람과 같은 USAGE_ALARM으로 재생해 휴대폰 알람 음량으로 들리게 한다
-    fun play(uri: String) {
-        stopPreview()
-        val player = MediaPlayer()
-        runCatching {
-            player.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-            )
-            player.setDataSource(context, uri.toUri())
-            player.prepare()
-            player.start()
-        }.onSuccess { preview.value = player }
-            .onFailure { player.release() }  // 못 열면 미리 듣기만 안 되고 선택은 그대로 된다
-    }
-    // 팝업을 닫으면 미리 듣기를 멈춘다
-    DisposableEffect(Unit) { onDispose { stopPreview() } }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("알람음") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                SectionTitle("번쩍 알람음")
-                BBEON_SOUNDS.forEach { sound ->
-                    val uri = sound.uri(context)
-                    SoundRow(sound.title, selected = selection == uri) {
-                        selection = uri
-                        play(uri)
-                    }
-                }
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                SectionTitle("시스템 알람음")
-                SoundRow(defaultTitle, selected = selection == null) {
-                    selection = null
-                    // 휴대폰에 설정된 기본 알람음을 미리 듣는다. 알람에는 null(기본 알람음)로 저장한다
-                    play(Settings.System.DEFAULT_ALARM_ALERT_URI.toString())
-                }
-                systemSounds.forEach { sound ->
-                    SoundRow(sound.title, selected = selection == sound.uri) {
-                        selection = sound.uri
-                        play(sound.uri)
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { onConfirm(selection) }) { Text("확인") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
-    )
-}
-
 @Composable
 private fun SectionTitle(text: String) {
     Text(
@@ -496,17 +607,12 @@ private fun SectionTitle(text: String) {
     )
 }
 
-@Composable
-private fun SoundRow(title: String, selected: Boolean, onClick: () -> Unit) {
-    PickerRow(title, onClick = onClick) { RadioButton(selected = selected, onClick = null) }
-}
-
 /** 팝업 목록의 한 줄: 왼쪽 선택 표시(없을 수 있음)와 이름 */
 @Composable
 private fun PickerRow(
     title: String,
     onClick: () -> Unit,
-    color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
+    color: Color = MaterialTheme.colorScheme.onSurface,
     leading: (@Composable () -> Unit)? = null,
 ) {
     Row(
@@ -524,12 +630,4 @@ private fun PickerRow(
             modifier = Modifier.padding(start = if (leading != null) 8.dp else 0.dp),
         )
     }
-}
-
-/** 알람음 이름. 번쩍 알람음이면 곡 제목, null이면 휴대폰 기본 알람음 이름, 읽을 수 없으면 "기본" */
-private fun Context.ringtoneTitle(uri: String?): String {
-    if (uri == null) return defaultAlarmTitle()
-    bbeonSoundOf(uri)?.let { return it.title }
-    return runCatching { RingtoneManager.getRingtone(this, Uri.parse(uri))?.getTitle(this) }
-        .getOrNull() ?: DEFAULT_SOUND_TITLE
 }
