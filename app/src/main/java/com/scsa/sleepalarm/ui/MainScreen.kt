@@ -38,8 +38,8 @@ fun MainScreen(
     startInSettings: Boolean = false,
 ) {
     var tab by rememberSaveable { mutableStateOf(if (startInSettings) MainTab.SETTINGS else MainTab.ALARM) }
-    // 알람 탭의 "비콘 등록하러 가기"로 설정 탭에 가면 비콘 연결 화면을 바로 연다
-    var openBeacon by rememberSaveable { mutableStateOf(false) }
+    // 알람 상세의 "태그 등록하기"로 설정 탭에 가면 태그 등록 화면을 바로 연다
+    var openTagRegister by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -49,7 +49,7 @@ fun MainScreen(
                     NavigationBarItem(
                         selected = tab == item,
                         onClick = {
-                            openBeacon = false
+                            openTagRegister = false
                             tab = item
                         },
                         icon = { Icon(painterResource(item.icon), contentDescription = null) },
@@ -65,15 +65,15 @@ fun MainScreen(
         when (tab) {
             MainTab.ALARM -> AlarmTabScreen(
                 scheduler = scheduler,
-                onOpenSettings = {
-                    openBeacon = true
+                onRegisterTag = {
+                    openTagRegister = true
                     tab = MainTab.SETTINGS
                 },
                 modifier = content,
             )
             MainTab.SLEEP -> SleepTabScreen(modifier = content)
             MainTab.SETTINGS -> SettingsTabScreen(
-                startWithBeacon = openBeacon,
+                startWithTagRegister = openTagRegister,
                 modifier = content,
             )
         }

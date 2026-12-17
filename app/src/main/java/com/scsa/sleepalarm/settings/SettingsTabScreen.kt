@@ -2,7 +2,6 @@ package com.scsa.sleepalarm.settings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -11,9 +10,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.runtime.collectAsState
@@ -39,6 +35,9 @@ import androidx.activity.compose.BackHandler
 import com.scsa.sleepalarm.beacon.BeaconSettingsScreen
 import com.scsa.sleepalarm.ui.SubScreenHeader
 import com.scsa.sleepalarm.ui.permission.PermissionScreen
+import com.scsa.sleepalarm.ui.permission.WarningBadge
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.scsa.sleepalarm.ui.permission.allPermissionsGranted
 import com.scsa.sleepalarm.ui.permission.isGranted
 import com.scsa.sleepalarm.ui.tutorial.TutorialScreen
@@ -46,6 +45,7 @@ import com.scsa.sleepalarm.R
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.painterResource
 import com.scsa.sleepalarm.core.Alarm
@@ -56,15 +56,21 @@ import kotlinx.coroutines.launch
 /** 설정 탭에서 여는 하위 화면 */
 private enum class SettingsPage { MAIN, NFC, BEACON, PERMISSION, TUTORIAL }
 
-/** 설정 탭 (A): NFC 태그 연결, 비콘 연결, 권한 설정 항목. 누르면 각 화면을 연다. */
+/**
+ * 설정 탭 (A): NFC 태그 연결, 비콘 연결, 권한 설정 항목. 누르면 각 화면을 연다.
+ * [startWithTagRegister]면 기상 태그 등록 화면부터 연다(알람 상세의 "태그 등록하기").
+ */
 @Composable
 fun SettingsTabScreen(
     modifier: Modifier = Modifier,
-    startWithBeacon: Boolean = false,
+    startWithTagRegister: Boolean = false,
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as SleepAlarmApp
     val scope = rememberCoroutineScope()
+    var page by rememberSaveable {
+        mutableStateOf(if (startWithTagRegister) SettingsPage.NFC else SettingsPage.MAIN)
+    }
 
     // 불러오기 전(null)에는 "태그 없음"을 보여 주지 않는다
     val loadedTags by remember { app.tagRepository.tags() }.collectAsStateWithLifecycle<List<NfcTag>?>(null)
@@ -73,11 +79,18 @@ fun SettingsTabScreen(
     val bedTag = tags.firstOrNull { it.type == TagType.BED }
     val wakeTags = tags.filter { it.type == TagType.WAKE }
     val beacon by app.homeBeacon.beacon.collectAsState()
-
-    var page by rememberSaveable {
-        mutableStateOf(if (startWithBeacon) SettingsPage.BEACON else SettingsPage.MAIN)
+    // 시스템 설정에서 권한을 바꾸고 돌아오면 다시 확인한다
+    var resumeCount by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        resumeCount++
+        onPauseOrDispose { }
     }
-    var registering by rememberSaveable { mutableStateOf(false) }
+    val permissionsGranted = remember(resumeCount, page) {
+        context.allPermissionsGranted() && context.isGranted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+    }
+
+    // 등록 중인 태그 종류. null이면 목록
+    var registerType by rememberSaveable { mutableStateOf(if (startWithTagRegister) TagType.WAKE else null) }
     var renameTarget by remember { mutableStateOf<NfcTag?>(null) }
     var deleteTarget by remember { mutableStateOf<NfcTag?>(null) }
 
@@ -94,27 +107,26 @@ fun SettingsTabScreen(
             SettingsEntry(
                 "NFC 태그 연결",
                 onClick = { page = SettingsPage.NFC },
-                unregistered = loadedTags != null && wakeTags.isEmpty(),
+                warning = "미등록".takeIf { loadedTags != null && wakeTags.isEmpty() },
             ) {
-                if (loadedTags != null) Text("침대 ${if (bedTag != null) 1 else 0}개 · 기상 ${wakeTags.size}개")
+                if (loadedTags != null) Text("기상 ${wakeTags.size}개 · 침대 ${if (bedTag != null) 1 else 0}개")
             }
 
             SettingsEntry(
                 "비콘 연결",
                 onClick = { page = SettingsPage.BEACON },
-                unregistered = beacon == null,
+                warning = "미등록".takeIf { beacon == null },
             ) {
                 beacon?.let { Text(it.mac) }
             }
 
-            SettingsEntry("권한 설정", onClick = { page = SettingsPage.PERMISSION }) {
-                val granted = context.allPermissionsGranted() &&
-                    context.isGranted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-                if (granted) {
-                    Text("모두 허용됨")
-                } else {
-                    Text("허용 필요", color = MaterialTheme.colorScheme.error)
-                }
+            // 하나라도 허용되지 않았으면(위치는 '항상 허용'까지) 미허용으로 표시한다
+            SettingsEntry(
+                "권한 설정",
+                onClick = { page = SettingsPage.PERMISSION },
+                warning = "미허용".takeIf { !permissionsGranted },
+            ) {
+                Text(if (permissionsGranted) "모두 허용" else "허용이 필요한 권한이 있어요")
             }
 
             SettingsEntry("사용 튜토리얼", onClick = { page = SettingsPage.TUTORIAL }) {
@@ -135,14 +147,17 @@ fun SettingsTabScreen(
 
         SettingsPage.PERMISSION -> PermissionScreen(onBack = { page = SettingsPage.MAIN }, modifier = modifier)
 
-        SettingsPage.NFC -> if (registering) {
+        SettingsPage.NFC -> registerType?.let { type ->
             TagRegisterScreen(
                 tags = app.tagRepository,
+                type = type,
+                // 종류 이름은 카드 제목에 있으므로 기본 레이블에는 "태그"를 붙이지 않는다
+                defaultLabel = if (type == TagType.BED) "침대" else "기상 ${wakeTags.size + 1}",
                 hasBedTag = bedTag != null,
-                onDone = { registering = false },
+                onDone = { registerType = null },
                 modifier = modifier,
             )
-        } else Column(
+        } ?: Column(
             modifier = modifier
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -151,24 +166,13 @@ fun SettingsTabScreen(
             BackHandler { page = SettingsPage.MAIN }
             SubScreenHeader("NFC 태그 연결") { page = SettingsPage.MAIN }
 
+            // 기상 태그를 위에, 침대 태그를 아래에 따로된 카드로 둔다
             Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(vertical = 8.dp)) {
-                SectionTitle("침대 태그")
-                if (bedTag != null) {
-                    TagRow(bedTag, onRename = { renameTarget = bedTag }, onDelete = { deleteTarget = bedTag })
-                } else {
-                    Text(
-                        "침대 태그가 없어 취침 시각을 기록할 수 없습니다.",
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
-                }
-
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 SectionTitle("기상 태그")
                 if (wakeTags.isEmpty()) {
                     Text(
-                        "기상 태그가 없어 알람을 만들 수 없어요.",
+                        "기상 태그가 없어 태그로 끄는 알람을 만들 수 없어요.",
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
@@ -176,13 +180,23 @@ fun SettingsTabScreen(
                 wakeTags.forEach { tag ->
                     TagRow(tag, onRename = { renameTarget = tag }, onDelete = { deleteTarget = tag })
                 }
+                RegisterButton { registerType = TagType.WAKE }
+            }
+            }
 
-                Button(
-                    onClick = { registering = true },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                ) { Text("태그 등록") }
+            Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(vertical = 8.dp)) {
+                SectionTitle("침대 태그")
+                if (bedTag != null) {
+                    TagRow(bedTag, onRename = { renameTarget = bedTag }, onDelete = { deleteTarget = bedTag })
+                } else {
+                    Text(
+                        "침대 태그가 없어 취침 시각을 기록할 수 없어요.",
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+                RegisterButton { registerType = TagType.BED }
             }
             }
         }
@@ -216,18 +230,15 @@ fun SettingsTabScreen(
     }
 }
 
-/** 미등록 표시용 노란색 */
-private val WarningYellow = Color(0xFFFFC107)
-
 /**
  * 설정 첫 화면의 항목: 제목, 현재 상태, 오른쪽 › 표시. 누르면 하위 화면을 연다.
- * [unregistered]면 오른쪽에 노란 경고 세모와 "미등록"을 보여 준다.
+ * [warning]이 있으면 오른쪽에 노란 경고 세모와 그 글자("미등록", "미허용")를 보여 준다.
  */
 @Composable
 private fun SettingsEntry(
     title: String,
     onClick: () -> Unit,
-    unregistered: Boolean = false,
+    warning: String? = null,
     status: @Composable () -> Unit,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -236,20 +247,7 @@ private fun SettingsEntry(
             supportingContent = status,
             trailingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (unregistered) {
-                        Icon(
-                            painterResource(R.drawable.ic_warning),
-                            contentDescription = null,
-                            tint = WarningYellow,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Text(
-                            "미등록",
-                            color = WarningYellow,
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(start = 4.dp, end = 12.dp),
-                        )
-                    }
+                    if (warning != null) WarningBadge(warning, Modifier.padding(end = 12.dp))
                     Text("›", style = MaterialTheme.typography.headlineMedium)
                 }
             },
@@ -257,6 +255,16 @@ private fun SettingsEntry(
             modifier = Modifier.clickable(onClick = onClick),
         )
     }
+}
+
+@Composable
+private fun RegisterButton(onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) { Text("태그 등록") }
 }
 
 @Composable
@@ -271,25 +279,33 @@ private fun SectionTitle(text: String) {
 
 @Composable
 private fun TagRow(tag: NfcTag, onRename: () -> Unit, onDelete: () -> Unit) {
-    var menuOpen by remember { mutableStateOf(false) }
-    Box {
-        ListItem(
-            headlineContent = { Text(tag.alias) },
-            supportingContent = { Text(tag.type.label()) },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            modifier = Modifier.clickable { menuOpen = true },
-        )
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            DropdownMenuItem(text = { Text("이름 바꾸기") }, onClick = {
-                menuOpen = false
-                onRename()
-            })
-            DropdownMenuItem(text = { Text("삭제") }, onClick = {
-                menuOpen = false
-                onDelete()
-            })
-        }
-    }
+    // 종류는 카드 제목에 있으므로 레이블만 보여 주고, 오른쪽 끝에 수정·삭제 아이콘을 둔다
+    ListItem(
+        headlineContent = { Text(tag.alias) },
+        trailingContent = {
+            Row {
+                // 선으만 그린 작은 아이콘, 회색 한 가지 색
+                val iconTint = MaterialTheme.colorScheme.onSurfaceVariant
+                IconButton(onClick = onRename) {
+                    Icon(
+                        painterResource(R.drawable.ic_edit),
+                        contentDescription = "레이블 수정",
+                        tint = iconTint,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        painterResource(R.drawable.ic_delete),
+                        contentDescription = "태그 삭제",
+                        tint = iconTint,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    )
 }
 
 @Composable
@@ -297,12 +313,12 @@ private fun RenameDialog(tag: NfcTag, onConfirm: (String) -> Unit, onDismiss: ()
     var alias by rememberSaveable { mutableStateOf(tag.alias) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("이름 바꾸기") },
+        title = { Text("레이블 바꾸기") },
         text = {
             OutlinedTextField(
                 value = alias,
                 onValueChange = { alias = it.take(20) },
-                label = { Text("별칭") },
+                label = { Text("레이블") },
                 singleLine = true,
             )
         },

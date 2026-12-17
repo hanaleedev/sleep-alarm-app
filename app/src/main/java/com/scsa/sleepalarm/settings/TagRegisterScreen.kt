@@ -9,20 +9,23 @@ import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,8 +36,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.scsa.sleepalarm.core.AppConfig
@@ -46,6 +55,7 @@ import com.scsa.sleepalarm.nfc.TagPayload
 import com.scsa.sleepalarm.nfc.WriteResult
 import com.scsa.sleepalarm.nfc.newTagId
 import com.scsa.sleepalarm.nfc.tagPayload
+import com.scsa.sleepalarm.ui.SubScreenHeader
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.time.Instant
@@ -54,6 +64,9 @@ private const val READER_FLAGS = NfcAdapter.FLAG_READER_NFC_A or
     NfcAdapter.FLAG_READER_NFC_B or
     NfcAdapter.FLAG_READER_NFC_F or
     NfcAdapter.FLAG_READER_NFC_V
+
+/** 레이블 최대 글자 수 */
+private const val LABEL_MAX_LENGTH = 20
 
 private data class Notice(val text: String, val ok: Boolean)
 
@@ -69,12 +82,15 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 /**
- * 태그 등록: 종류 선택 → 별칭 입력 → 태그를 대면 "종류:UUID"를 쓰고 DB에 등록한다.
+ * [type] 태그 등록: 그림대로 태그를 폰 뒷면에 대면 "종류:UUID"를 쓰고 DB에 등록한 뒤 레이블 팝업을 띄운다.
+ * 태그가 떨어지면 쓸 수 없으므로 쓰기·등록을 먼저 끝내고, 레이블은 등록한 태그의 이름을 바꾸는 방식으로 정한다.
  * 이 화면이 보이는 동안 ReaderMode를 켜 두므로 태그 인텐트(수면 시작 등)는 발생하지 않는다.
  */
 @Composable
 fun TagRegisterScreen(
     tags: TagRepository,
+    type: TagType,
+    defaultLabel: String,
     hasBedTag: Boolean,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
@@ -84,49 +100,43 @@ fun TagRegisterScreen(
     val scope = rememberCoroutineScope()
     val adapter = remember { NfcAdapter.getDefaultAdapter(context) }
 
-    var type by rememberSaveable { mutableStateOf(if (hasBedTag) TagType.WAKE else TagType.BED) }
-    var alias by rememberSaveable { mutableStateOf(if (hasBedTag) "" else "침대") }
-    var waiting by rememberSaveable { mutableStateOf(false) }
     var nfcReady by remember { mutableStateOf(adapter?.isEnabled == true) }
     var notice by remember { mutableStateOf<Notice?>(null) }
-
-    val currentType by rememberUpdatedState(type)
-    val currentAlias by rememberUpdatedState(alias.trim())
-    val isWaiting by rememberUpdatedState(waiting)
+    // 방금 등록해서 레이블을 기다리는 태그. 있으면 레이블 팝업을 띄우고 다른 태그는 받지 않는다
+    var registered by remember { mutableStateOf<NfcTag?>(null) }
+    val isWaiting by rememberUpdatedState(registered == null)
 
     // ReaderMode 콜백은 메인 스레드가 아니다. 태그 통신과 DB 작업은 여기서 끝내고 결과만 메인으로 넘긴다
     val onTag = NfcAdapter.ReaderCallback { tag ->
-        if (!isWaiting) {
-            scope.launch { notice = Notice("먼저 종류와 별칭을 정하고 '태그 쓰기'를 눌러 주세요.", ok = false) }
-            return@ReaderCallback
-        }
+        if (!isWaiting) return@ReaderCallback
         val existing = tag.tagPayload()?.let { runBlocking { tags.find(it.id) } }
         if (existing != null) {
             scope.launch {
                 notice = Notice(
-                    "이미 '${existing.alias}'(${existing.type.label()})로 등록된 태그예요. 다시 쓰려면 목록에서 먼저 삭제해 주세요.",
+                    "이미 '${existing.alias}'(${existing.type.label()})로 등록된 태그예요.\n다시 쓰려면 목록에서 먼저 삭제해 주세요.",
                     ok = false,
                 )
             }
             return@ReaderCallback
         }
 
-        val payload = TagPayload(currentType, newTagId())
+        val payload = TagPayload(type, newTagId())
+        // 레이블은 팝업에서 정한다. 팝업을 비워 두면 [defaultLabel]이 레이블이 된다
+        val newTag = NfcTag(payload.id, payload.type, defaultLabel, Instant.now())
         val result = NfcTagWriter.write(tag, payload)
         val saved = result == WriteResult.Success && runCatching {
-            runBlocking { tags.register(NfcTag(payload.id, payload.type, currentAlias, Instant.now())) }
+            runBlocking { tags.register(newTag) }
         }.onFailure { Log.e(AppConfig.LOG_TAG, "태그 DB 등록 실패", it) }.isSuccess
         Log.d(AppConfig.LOG_TAG, "태그 등록: type=${payload.type}, result=$result, saved=$saved")
 
         scope.launch {
             when {
                 saved -> {
-                    waiting = false
-                    Toast.makeText(context, "'$currentAlias' ${payload.type.label()}를 등록했어요.", Toast.LENGTH_SHORT).show()
-                    onDone()
+                    notice = null
+                    registered = newTag
                 }
                 result is WriteResult.Failure -> notice = Notice(result.reason, ok = false)
-                else -> notice = Notice("태그에는 썼지만 저장하지 못했어요. 다시 시도해 주세요.", ok = false)
+                else -> notice = Notice("태그에는 썼지만 저장하지 못했어요.\n다시 시도해 주세요.", ok = false)
             }
         }
     }
@@ -143,15 +153,15 @@ fun TagRegisterScreen(
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
-            .padding(24.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("NFC 태그 등록", style = MaterialTheme.typography.headlineMedium)
+        SubScreenHeader("${type.label()} 등록", onDone)
 
         when {
             adapter == null -> Text("이 기기는 NFC를 지원하지 않아요.", color = MaterialTheme.colorScheme.error)
             !nfcReady -> {
-                Text("NFC가 꺼져 있어요. NFC를 켜야 태그를 등록할 수 있어요.", color = MaterialTheme.colorScheme.error)
+                Text("NFC가 꺼져 있어요.\nNFC를 켜야 태그를 등록할 수 있어요.", color = MaterialTheme.colorScheme.error)
                 OutlinedButton(
                     onClick = { context.startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) },
                     modifier = Modifier.fillMaxWidth(),
@@ -159,65 +169,138 @@ fun TagRegisterScreen(
             }
         }
 
-        Text("종류", style = MaterialTheme.typography.titleMedium)
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            TagType.entries.forEachIndexed { index, item ->
-                SegmentedButton(
-                    selected = type == item,
-                    onClick = {
-                        if (type != item && alias == (if (type == TagType.BED) "침대" else "")) {
-                            alias = if (item == TagType.BED) "침대" else ""
-                        }
-                        type = item
-                    },
-                    shape = SegmentedButtonDefaults.itemShape(index, TagType.entries.size),
-                    enabled = !waiting,
-                ) { Text(item.label()) }
-            }
-        }
         Text(
             when (type) {
-                TagType.BED -> "침대 옆에 붙여 두고 잠들기 전에 찍어요. 침대 태그는 1개만 둘 수 있어요."
-                TagType.WAKE -> "화장실, 현관문처럼 침대 밖에 붙여요. 알람을 끌 때 찍어요."
+                TagType.BED -> "침대 옆에 붙여 두고 잠들기 전에 찍어요.\n침대 태그는 1개만 둘 수 있어요."
+                TagType.WAKE -> "화장실, 현관문처럼 침대 밖에 붙여요.\n알람을 끌 때 찍어요."
             },
             style = MaterialTheme.typography.bodyMedium,
         )
         if (type == TagType.BED && hasBedTag) {
-            Text("이미 침대 태그가 있어요. 새로 등록하면 기존 침대 태그는 더 이상 인정되지 않아요.", color = MaterialTheme.colorScheme.error)
+            Text(
+                "이미 침대 태그가 있어요.\n새로 등록하면 기존 침대 태그는 더 이상 인정되지 않아요.",
+                color = MaterialTheme.colorScheme.error,
+            )
         }
 
-        OutlinedTextField(
-            value = alias,
-            onValueChange = { alias = it.take(20) },
-            label = { Text("별칭 (예: 화장실 변기)") },
-            singleLine = true,
-            enabled = !waiting,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        if (waiting) {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("태그를 폰 뒷면에 대 주세요", style = MaterialTheme.typography.titleMedium)
-                    Text("'${alias.trim()}' ${type.label()}로 써요. 완료될 때까지 떼지 마세요.")
-                    TextButton(onClick = { waiting = false }) { Text("취소") }
-                }
-            }
-        } else {
-            Button(
-                onClick = {
-                    notice = null
-                    waiting = true
-                },
-                enabled = nfcReady && alias.isNotBlank(),
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("태그 쓰기") }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TagOnPhoneIllustration(Modifier.size(width = 160.dp, height = 220.dp))
+            Text(
+                "태그를 휴대폰 뒷면에 대 주세요",
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            Text(
+                "등록이 끝날 때까지 떼지 마세요.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
 
         notice?.let {
             Text(it.text, color = if (it.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
         }
+    }
 
-        OutlinedButton(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("닫기") }
+    registered?.let { tag ->
+        LabelDialog(
+            defaultLabel = tag.alias,
+            onConfirm = { label ->
+                scope.launch {
+                    val finalLabel = label.ifEmpty { tag.alias }
+                    if (finalLabel != tag.alias) {
+                        runCatching { tags.rename(tag.id, finalLabel) }
+                            .onFailure { Log.e(AppConfig.LOG_TAG, "태그 레이블 저장 실패", it) }
+                    }
+                    Toast.makeText(context, "'$finalLabel' ${tag.type.label()}를 등록했어요.", Toast.LENGTH_SHORT).show()
+                    onDone()
+                }
+            },
+        )
+    }
+}
+
+/** 태그를 찍은 뒤 레이블을 정하는 팝업. 이미 등록이 끝났으므로 취소 없이 확인만 둔다. 비우면 [defaultLabel] */
+@Composable
+private fun LabelDialog(defaultLabel: String, onConfirm: (String) -> Unit) {
+    var label by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = { },
+        title = { Text("레이블") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("태그를 등록했어요.\n어디에 붙일 태그인지 적어 주세요.")
+                OutlinedTextField(
+                    value = label,
+                    onValueChange = { label = it.take(LABEL_MAX_LENGTH) },
+                    placeholder = { Text(defaultLabel) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(label.trim()) }) { Text("확인") } },
+    )
+}
+
+/** 휴대폰 뒷면에 NFC 태그를 대는 그림. 태그에서 신호가 퍼지는 모양을 반복한다. */
+@Composable
+private fun TagOnPhoneIllustration(modifier: Modifier = Modifier) {
+    val phoneColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val tagColor = MaterialTheme.colorScheme.primaryContainer
+    val waveColor = MaterialTheme.colorScheme.primary
+    val pulse by rememberInfiniteTransition(label = "tagPulse").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 1400), RepeatMode.Restart),
+        label = "tagPulse",
+    )
+
+    Canvas(modifier) {
+        val stroke = 4.dp.toPx()
+        // 휴대폰 뒷면
+        drawRoundRect(
+            color = phoneColor,
+            topLeft = Offset(stroke / 2, stroke / 2),
+            size = Size(size.width - stroke, size.height - stroke),
+            cornerRadius = CornerRadius(24.dp.toPx()),
+            style = Stroke(width = stroke),
+        )
+        // 카메라
+        val cam = 14.dp.toPx()
+        drawRoundRect(
+            color = phoneColor,
+            topLeft = Offset(18.dp.toPx(), 18.dp.toPx()),
+            size = Size(cam * 2.2f, cam * 2.2f),
+            cornerRadius = CornerRadius(10.dp.toPx()),
+            style = Stroke(width = stroke * 0.6f),
+        )
+        // 가운데 태그
+        val tagSize = size.width * 0.45f
+        val center = Offset(size.width / 2, size.height * 0.55f)
+        drawRoundRect(
+            color = tagColor,
+            topLeft = Offset(center.x - tagSize / 2, center.y - tagSize / 2),
+            size = Size(tagSize, tagSize),
+            cornerRadius = CornerRadius(12.dp.toPx()),
+        )
+        // 태그에서 퍼지는 신호
+        repeat(3) { i ->
+            val progress = (pulse + i / 3f) % 1f
+            drawCircle(
+                color = waveColor.copy(alpha = (1f - progress) * 0.8f),
+                radius = tagSize * (0.2f + progress * 0.5f),
+                center = center,
+                style = Stroke(width = stroke * 0.6f),
+            )
+        }
     }
 }

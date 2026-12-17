@@ -117,12 +117,11 @@ fun SleepTabScreen(modifier: Modifier = Modifier) {
             Text("기록", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             OutlinedButton(onClick = { editingId = NEW_RECORD }) { Text("기록 추가") }
         }
-        if (completed.isEmpty()) {
-            Text("아직 기록이 없어요.", style = MaterialTheme.typography.bodyMedium)
-        }
-        Card(modifier = Modifier.fillMaxWidth()) {
-            completed.forEach { record ->
-                RecordRow(record, zone, onClick = { editingId = record.id })
+        if (completed.isNotEmpty()) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                completed.forEach { record ->
+                    RecordRow(record, zone, onClick = { editingId = record.id })
+                }
             }
         }
     }
