@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  알림 작은 아이콘: 앱 아이콘(시계 + 양옆 번개) 모양을 24dp 칸에 꽉 차게 그린다.
+  ic_launcher_foreground는 적응형 아이콘 안전 영역 때문에 여백이 커서 알림에서는 너무 작게 보인다.
+  시스템이 한 가지 색 실루엣으로 칠하므로 색은 의미 없다.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group
+        android:scaleX="0.026"
+        android:scaleY="0.026"
+        android:translateX="-1.31"
+        android:translateY="-1.39">
+
+        <!-- 번개 (왼쪽, 오른쪽) -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M150,92 L322,232 L262,262 L300,330 L270,356 L148,252 L208,215 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M874,92 L702,232 L762,262 L724,330 L754,356 L876,252 L816,215 Z" />
+
+        <!-- 꼭지 -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M474,153 L550,153 A37,37 0 0,1 550,228 L474,228 A37,37 0 0,1 474,153 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M480,220 L545,220 L545,270 L480,270 Z" />
+
+        <!-- 시계 테두리 -->
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="63"
+            android:pathData="M512,288.5 A308.5,308.5 0 1,1 512,905.5 A308.5,308.5 0 1,1 512,288.5 Z" />
+
+        <!-- 시곗바늘과 가운데 점 -->
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="44"
+            android:strokeLineCap="round"
+            android:pathData="M512,597 L384,516 M512,597 L668,456" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M512,552 A45,45 0 1,1 512,642 A45,45 0 1,1 512,552 Z" />
+    </group>
+</vector>

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,11 +28,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.scsa.sleepalarm.SleepAlarmApp
 import com.scsa.sleepalarm.core.SleepRecord
 import com.scsa.sleepalarm.ui.SubScreenHeader
 import kotlinx.coroutines.launch
-import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -56,12 +55,18 @@ fun RecordEditScreen(record: SleepRecord?, onDone: () -> Unit, modifier: Modifie
     var wakeTime by rememberSaveable {
         mutableStateOf(record?.wokeAt?.atZone(zone)?.toLocalTime()?.withSecond(0)?.withNano(0) ?: LocalTime.of(7, 0))
     }
+    // 하루에 기록은 1개만. 다른 기록이 이미 있는 기상 날짜(수정 중인 기록 자신은 뺀다)
+    val history by remember { app.sleepRepository.history() }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val takenDates = remember(history, record?.id) {
+        history.filter { it.id != record?.id }.mapNotNull { it.wokeAt?.atZone(zone)?.toLocalDate() }.toSet()
+    }
     var pickingDate by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
     // 직접 입력할 때는 취침·기상 시각을 항상 둘 다 기록한다
     val times = manualRecordTimes(wakeDate, bedtime, wakeTime, zone)
     val error = when {
+        wakeDate in takenDates -> "이 날은 이미 기록이 있어요.\n날짜를 다시 선택해주세요."
         bedtime == wakeTime -> "취침 시각과 기상 시각이 같아요."
         times.wokeAt.isAfter(Instant.now()) -> "아직 오지 않은 시각은 저장할 수 없어요."
         else -> null
@@ -73,8 +78,20 @@ fun RecordEditScreen(record: SleepRecord?, onDone: () -> Unit, modifier: Modifie
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // 내 스케줄·설정 하위 화면과 같은 머리글(왼쪽 뒤로, 가운데 제목)
-        SubScreenHeader(if (record == null) "기록 추가" else "기록 수정", onDone)
+        // 다른 하위 화면과 같은 머리글(왼쪽 뒤로, 가운데 제목, 오른쪽 저장)
+        SubScreenHeader(
+            if (record == null) "기록 추가" else "기록 수정",
+            onBack = onDone,
+            onSave = {
+                scope.launch {
+                    app.sleepRepository.saveManual(
+                        SleepRecord(record?.id ?: 0L, times.startedAt, times.wokeAt, record?.alarmId, manual = true)
+                    )
+                    onDone()
+                }
+            },
+            saveEnabled = error == null,
+        )
 
         FieldRow("기상 날짜", formatDayTitle(wakeDate)) { pickingDate = true }
 
@@ -84,31 +101,11 @@ fun RecordEditScreen(record: SleepRecord?, onDone: () -> Unit, modifier: Modifie
         Text("기상 시각", style = MaterialTheme.typography.titleMedium)
         TimeWheel(initial = wakeTime, onChange = { wakeTime = it }, visibleCount = 3)
 
-        Text(
-            if (times.startedAt == null) "수면 시간: 측정 불가"
-            else "수면 시간: ${formatSleepDuration(Duration.between(times.startedAt, times.wokeAt))}",
-            style = MaterialTheme.typography.titleMedium,
-        )
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
-        // 저장·취소·삭제는 서로 가깝게 묶는다
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Button(
-                onClick = {
-                    scope.launch {
-                        app.sleepRepository.saveManual(
-                            SleepRecord(record?.id ?: 0L, times.startedAt, times.wokeAt, record?.alarmId, manual = true)
-                        )
-                        onDone()
-                    }
-                },
-                enabled = error == null,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("저장") }
-            if (record != null) {
-                TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("기록 삭제", color = MaterialTheme.colorScheme.error)
-                }
+        if (record != null) {
+            TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("기록 삭제", color = MaterialTheme.colorScheme.error)
             }
         }
     }

@@ -320,7 +320,7 @@ class AlarmService : Service() {
             }
             createChannel(context, channel)
             return NotificationCompat.Builder(context, CHECK_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("알람 준비 중")
                 .setContentText("집에 있는지 확인하고 있어요.")
                 .setOngoing(true)
@@ -343,7 +343,7 @@ class AlarmService : Service() {
             )
 
             return NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("기상 알람")
                 .setContentText(text)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)

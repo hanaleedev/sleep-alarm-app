@@ -184,7 +184,7 @@ fun SettingsTabScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             BackHandler { page = SettingsPage.MAIN }
-            SubScreenHeader("NFC 태그") { page = SettingsPage.MAIN }
+            SubScreenHeader("NFC 태그", onBack = { page = SettingsPage.MAIN })
 
             // 기상 태그를 위에, 취침 태그를 아래에 따로된 카드로 둔다
             BbeonCard(modifier = Modifier.fillMaxWidth()) {

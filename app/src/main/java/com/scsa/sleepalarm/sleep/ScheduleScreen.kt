@@ -4,6 +4,10 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,7 +20,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,7 +33,11 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.scsa.sleepalarm.ui.SubScreenHeader
 import java.time.LocalTime
 
-/** 수면 알림: 목표 취침 시각과 알림 켜기/끄기(PRD F9). 바꾸면 바로 저장·예약한다. */
+/**
+ * 수면 알림: 취침 시각 알림 켜기/끄기와 시각(PRD F9).
+ * 우상단 "저장"을 눌러야 저장·예약하고 닫는다. 뒤로 가면 바꾼 내용은 버린다.
+ * 알림이 꺼져 있으면 시각 휠은 흐리게 보여 주고 돌릴 수 없다.
+ */
 @Composable
 fun ScheduleScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     BackHandler(onBack = onBack)
@@ -46,10 +53,9 @@ fun ScheduleScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         onPauseOrDispose { }
     }
 
-    // 바뀔 때마다 바로 저장·재예약한다. 화면을 금방 닫아도 마지막 값이 남는다
-    val schedule = BedtimeSchedule(enabled, time.hour, time.minute)
-    LaunchedEffect(schedule) {
-        if (schedule != BedtimeReminder.load(context)) BedtimeReminder.save(context, schedule)
+    fun save() {
+        BedtimeReminder.save(context, BedtimeSchedule(enabled, time.hour, time.minute))
+        onBack()
     }
 
     Column(
@@ -58,16 +64,31 @@ fun ScheduleScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        SubScreenHeader("수면 알림", onBack)
+        SubScreenHeader("수면 알림", onBack = onBack, onSave = ::save)
 
         BbeonCard(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("목표 취침 알림", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Text("취침 시각 알림", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     Switch(checked = enabled, onCheckedChange = { enabled = it })
                 }
-                Text("목표 취침 시각", style = MaterialTheme.typography.titleMedium)
-                TimeWheel(initial = time, onChange = { time = it })
+                // 꺼져 있으면 휠은 보이되 흐리게, 터치는 받지 않는다
+                Box(Modifier.alpha(if (enabled) 1f else 0.35f)) {
+                    TimeWheel(initial = time, onChange = { time = it })
+                    if (!enabled) {
+                        Box(
+                            Modifier
+                                .matchParentSize()
+                                .pointerInput(Unit) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                                        }
+                                    }
+                                }
+                        )
+                    }
+                }
             }
         }
 
