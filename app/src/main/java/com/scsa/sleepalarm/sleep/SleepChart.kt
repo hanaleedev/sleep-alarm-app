@@ -24,6 +24,12 @@ import java.time.Duration
 /** 그래프 세로축 최소 높이. 이보다 긴 수면이 있으면 그 값에 맞춘다 */
 private val MIN_SCALE: Duration = Duration.ofHours(8)
 
+/**
+ * 월간 그래프의 칸 수. 달마다 날짜 수가 달라도 간격이 같도록 31칸에 고정하고,
+ * 눈금 5의 왼쪽 여백(4칸 반)과 30의 오른쪽 여백이 같도록 끝에 빈칸 3개를 둔다.
+ */
+private const val MONTH_SLOTS = 31 + 3
+
 /** 수면 시간 막대 그래프. 주: 요일 7개, 월: 날짜별, 년: 월별 평균 */
 @Composable
 fun SleepBarChart(bars: List<StatsBar>, period: StatsPeriod, modifier: Modifier = Modifier) {
@@ -32,19 +38,16 @@ fun SleepBarChart(bars: List<StatsBar>, period: StatsPeriod, modifier: Modifier 
     val barColor = MaterialTheme.colorScheme.primary
     val lineColor = MaterialTheme.colorScheme.outlineVariant
 
+    val slots = if (period == StatsPeriod.MONTH) MONTH_SLOTS else bars.size
+
     Column(modifier = modifier) {
-        Text(
-            "최대 ${formatSleepDuration(Duration.ofSeconds(scaleSeconds.toLong()))}",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(140.dp)
                 .padding(top = 4.dp),
         ) {
-            val slot = size.width / bars.size
+            val slot = size.width / slots
             val barWidth = slot * 0.6f
             bars.forEachIndexed { i, bar ->
                 val seconds = bar.sleep?.seconds ?: return@forEachIndexed
@@ -59,11 +62,11 @@ fun SleepBarChart(bars: List<StatsBar>, period: StatsPeriod, modifier: Modifier 
             drawLine(lineColor, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 2f)
         }
         Row(modifier = Modifier.fillMaxWidth()) {
-            bars.forEach { bar ->
+            repeat(slots) { i ->
                 // 월간은 칸이 좁아 두 자리 숫자가 잘린다. 칸 폭에 가두지 않고 막대 가운데 기준으로 양옆 빈칸까지 쓴다
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     Text(
-                        text = barLabel(bar, period),
+                        text = bars.getOrNull(i)?.let { barLabel(it, period) }.orEmpty(),
                         style = MaterialTheme.typography.labelSmall,
                         textAlign = TextAlign.Center,
                         softWrap = false,
