@@ -1,5 +1,6 @@
 package com.scsa.sleepalarm.ui.permission
 
+import com.scsa.sleepalarm.ui.theme.BbeonTheme
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -21,7 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import com.scsa.sleepalarm.ui.theme.BbeonCard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.clickable
@@ -237,8 +238,9 @@ fun PermissionScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-/** 미등록·미허용 표시용 노란색 */
-val WarningYellow = Color(0xFFFFC107)
+/** 미등록·미허용 표시색. 경고 카드와 같은 주황 */
+val WarningYellow: Color
+    @Composable get() = BbeonTheme.colors.warning
 
 /** 노란 경고 세모와 글자("미등록", "미허용") */
 @Composable
@@ -266,7 +268,7 @@ private fun StatusCard(
     hint: String,
     onAction: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    BbeonCard(modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium)

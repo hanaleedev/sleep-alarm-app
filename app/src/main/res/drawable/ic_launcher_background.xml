@@ -1,11 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 번쩍알람 아이콘 배경: 흰색 -->
+<!-- 번쩍알람 아이콘 배경: 네온 라임 다크. 아주 어두운 바탕에 오른쪽 위 보라 빛, 왼쪽 아래 라임 빛을 은은하게 깐다 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:fillColor="#FFFFFFFF"
+        android:fillColor="#FF0B0B0F"
         android:pathData="M0,0h108v108h-108z" />
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="88"
+                android:centerY="18"
+                android:gradientRadius="62"
+                android:startColor="#558F71D6"
+                android:endColor="#008F71D6" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="18"
+                android:centerY="92"
+                android:gradientRadius="56"
+                android:startColor="#2BC1DB57"
+                android:endColor="#00C1DB57" />
+        </aapt:attr>
+    </path>
 </vector>

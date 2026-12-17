@@ -54,7 +54,7 @@ object BedTagHandler {
         val action = decideTagAction(state, payload, registered)
         Log.d(AppConfig.LOG_TAG, "태그 인텐트: state=$state, payload=$payload, registered=${registered != null}, action=$action")
 
-        val message = when (action) {
+        val message: String? = when (action) {
             TagAction.START_SLEEP -> {
                 val now = Instant.now()
                 app.stateStore.set(SleepState.SLEEPING)
@@ -78,11 +78,13 @@ object BedTagHandler {
                     .onFailure { Log.e(AppConfig.LOG_TAG, "기상 기록 저장 실패", it) }
                 "좋은 아침이에요! 기상을 기록했어요."
             }
-            TagAction.WAKE_WITHOUT_SLEEP -> "기상 태그는 알람이 울릴 때 찍어 주세요."
+            // 알람을 끈 뒤 태그를 조금 오래 대고 있으면 다시 읽힌다. 안내 없이 넘어간다
+            TagAction.WAKE_WITHOUT_SLEEP -> null
             // MainActivity가 알람 화면으로 보낸다. 알람은 계속 울린다
             TagAction.RINGING -> "알람 화면에서 화면에 표시된 기상 태그를 찍어 주세요."
             TagAction.UNKNOWN_TAG -> "등록되지 않은 태그예요. 설정에서 태그를 등록해 주세요."
         }
+        if (message == null) return
         withContext(Dispatchers.Main) {
             Toast.makeText(app, message, Toast.LENGTH_LONG).show()
         }

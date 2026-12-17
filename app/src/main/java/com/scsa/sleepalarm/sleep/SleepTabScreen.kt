@@ -1,5 +1,6 @@
 package com.scsa.sleepalarm.sleep
 
+import com.scsa.sleepalarm.ui.theme.transparentListItemColors
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,7 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
+import com.scsa.sleepalarm.ui.theme.BbeonCard
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -84,7 +85,7 @@ fun SleepTabScreen(modifier: Modifier = Modifier) {
             OutlinedButton(onClick = { showSchedule = true }) { Text("내 스케줄") }
         }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
+        BbeonCard(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     StatsPeriod.entries.forEachIndexed { index, item ->
@@ -118,7 +119,7 @@ fun SleepTabScreen(modifier: Modifier = Modifier) {
             OutlinedButton(onClick = { editingId = NEW_RECORD }) { Text("기록 추가") }
         }
         if (completed.isNotEmpty()) {
-            Card(modifier = Modifier.fillMaxWidth()) {
+            BbeonCard(modifier = Modifier.fillMaxWidth()) {
                 completed.forEach { record ->
                     RecordRow(record, zone, onClick = { editingId = record.id })
                 }
@@ -142,6 +143,7 @@ private fun RecordRow(record: SleepRecord, zone: ZoneId, onClick: () -> Unit) {
     val times = "${started?.let { formatClock(it.toLocalTime()) } ?: "취침 기록 없음"} → ${formatClock(woke.toLocalTime())}"
     val length = started?.let { Duration.between(it, woke) }?.takeIf { !it.isNegative }
     ListItem(
+        colors = transparentListItemColors(),
         headlineContent = { Text(formatDayTitle(woke.toLocalDate())) },
         supportingContent = { Text(if (record.manual) "$times · 직접 입력" else times) },
         trailingContent = { Text(length?.let(::formatSleepDuration) ?: "측정 안 함") },

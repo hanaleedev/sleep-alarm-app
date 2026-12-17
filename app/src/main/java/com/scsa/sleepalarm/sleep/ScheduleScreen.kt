@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
+import com.scsa.sleepalarm.ui.theme.BbeonCard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -60,7 +60,7 @@ fun ScheduleScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     ) {
         Text("내 스케줄", style = MaterialTheme.typography.headlineMedium)
 
-        Card(modifier = Modifier.fillMaxWidth()) {
+        BbeonCard(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("목표 취침 알림", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))

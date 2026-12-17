@@ -1,5 +1,6 @@
 package com.scsa.sleepalarm.beacon
 
+import com.scsa.sleepalarm.ui.theme.transparentListItemColors
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -30,7 +31,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import com.scsa.sleepalarm.core.BeaconConfig
-import androidx.compose.material3.Card
+import com.scsa.sleepalarm.ui.theme.BbeonCard
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +52,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.scsa.sleepalarm.SleepAlarmApp
 import com.scsa.sleepalarm.core.AppConfig
 import com.scsa.sleepalarm.core.BeaconProblem
+import com.scsa.sleepalarm.ui.theme.WarningCard
+import com.scsa.sleepalarm.ui.theme.WarningItem
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -107,6 +110,9 @@ fun BeaconSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
     }
 
+    // 빠른 설정에서 블루투스·위치를 켜고 끄면 바로 다시 확인한다
+    DeviceStateEffect { refresh() }
+
     fun startTest() {
         val config = registered ?: return
         val scanner = context.bluetoothScanner()
@@ -151,20 +157,15 @@ fun BeaconSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         // 알람 시각에 스캔할 수 없는 이유. 등록이 안 됐으면 아래 등록 칸이 보인다
         val problem = alarmProblem
         if (problem != null && problem != BeaconProblem.NOT_REGISTERED) {
-            Card(
-                Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        "${problem.message()} 이대로면 태그 없이 버튼으로 끄는 기본 알람으로 울려요.",
-                        color = MaterialTheme.colorScheme.onErrorContainer,
+            WarningCard(
+                listOf(
+                    WarningItem(
+                        text = "${problem.message()} 이대로면 태그 없이 버튼으로 끄는 기본 알람으로 울려요.",
+                        button = problem.fixLabel().takeIf { problem != BeaconProblem.NOT_SUPPORTED },
+                        onClick = { fixProblem(problem) },
                     )
-                    if (problem != BeaconProblem.NOT_SUPPORTED) {
-                        TextButton(onClick = { fixProblem(problem) }) { Text(problem.fixLabel()) }
-                    }
-                }
-            }
+                )
+            )
         }
 
         val current = registered
@@ -192,7 +193,7 @@ fun BeaconSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
 
         // 등록된 비콘 정보
-        Card(Modifier.fillMaxWidth()) {
+        BbeonCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("등록된 비콘", style = MaterialTheme.typography.titleMedium)
                 InfoRow("MAC", current.mac)
@@ -212,7 +213,7 @@ fun BeaconSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
 
         // 연결 확인
-        Card(Modifier.fillMaxWidth()) {
+        BbeonCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("연결 확인", style = MaterialTheme.typography.titleMedium)
                 when (val state = testState) {
@@ -282,7 +283,7 @@ private fun NearbyBeaconPicker(
         if (result == false) failed = true
     }
 
-    Card(Modifier.fillMaxWidth()) {
+    BbeonCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 "주변 비콘",
@@ -317,6 +318,7 @@ private fun NearbyBeaconPicker(
             nearby.forEachIndexed { index, item ->
                 if (index > 0) HorizontalDivider()
                 ListItem(
+                    colors = transparentListItemColors(),
                     headlineContent = { Text(item.mac) },
                     supportingContent = {
                         Text("${item.beacon.uuid}\nMajor ${item.beacon.major} · Minor ${item.beacon.minor}")
@@ -359,7 +361,7 @@ private fun BeaconForm(initial: BeaconConfig?, onSave: (BeaconConfig) -> Unit, o
     var minor by remember { mutableStateOf(initial?.minor?.toString().orEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    Card(Modifier.fillMaxWidth()) {
+    BbeonCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (initial == null) "비콘 등록" else "비콘 수정", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(
