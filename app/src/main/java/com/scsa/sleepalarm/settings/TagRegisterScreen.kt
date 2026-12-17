@@ -95,8 +95,9 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 /**
- * [type] 태그 등록: 그림대로 태그를 폰 뒷면에 대면 "종류:UUID"를 쓰고 DB에 등록한 뒤 레이블 팝업을 띄운다.
- * 태그가 떨어지면 쓸 수 없으므로 쓰기·등록을 먼저 끝내고, 레이블은 등록한 태그의 이름을 바꾸는 방식으로 정한다.
+ * [type] 태그 등록: 그림대로 태그를 폰 뒷면에 대면 "종류:UUID"를 쓰고 레이블 팝업을 띄운다.
+ * 태그가 떨어지면 쓸 수 없으므로 쓰기를 먼저 끝내고, DB 등록은 팝업에서 확인을 누를 때 한다.
+ * 취소하면 등록하지 않고 다시 태그를 기다린다. 태그에 쓴 내용은 DB에 없으므로 인정되지 않는다.
  * 이 화면이 보이는 동안 ReaderMode를 켜 두므로 태그 인텐트(수면 시작 등)는 발생하지 않는다.
  */
 @Composable
@@ -115,9 +116,11 @@ fun TagRegisterScreen(
 
     var nfcReady by remember { mutableStateOf(adapter?.isEnabled == true) }
     var notice by remember { mutableStateOf<Notice?>(null) }
-    // 방금 등록해서 레이블을 기다리는 태그. 있으면 레이블 팝업을 띄우고 다른 태그는 받지 않는다
-    var registered by remember { mutableStateOf<NfcTag?>(null) }
-    val isWaiting by rememberUpdatedState(registered == null)
+    // 방금 써서 레이블을 기다리는 태그(아직 DB에 없음). 있으면 레이블 팝업을 띄우고 다른 태그는 받지 않는다
+    var pending by remember { mutableStateOf<NfcTag?>(null) }
+    val isWaiting by rememberUpdatedState(pending == null)
+    // 화면에 들어올 때의 값으로 고정한다. 등록 중에 취침 태그가 생겨도 "이미 있어요" 경고를 띄우지 않는다
+    val hadBedTag = remember { hasBedTag }
 
     // ReaderMode 콜백은 메인 스레드가 아니다. 태그 통신과 DB 작업은 여기서 끝내고 결과만 메인으로 넘긴다
     val onTag = NfcAdapter.ReaderCallback { tag ->
@@ -137,19 +140,15 @@ fun TagRegisterScreen(
         // 레이블은 팝업에서 정한다. 팝업을 비워 두면 [defaultLabel]이 레이블이 된다
         val newTag = NfcTag(payload.id, payload.type, defaultLabel, Instant.now())
         val result = NfcTagWriter.write(tag, payload)
-        val saved = result == WriteResult.Success && runCatching {
-            runBlocking { tags.register(newTag) }
-        }.onFailure { Log.e(AppConfig.LOG_TAG, "태그 DB 등록 실패", it) }.isSuccess
-        Log.d(AppConfig.LOG_TAG, "태그 등록: type=${payload.type}, result=$result, saved=$saved")
+        Log.d(AppConfig.LOG_TAG, "태그 쓰기: type=${payload.type}, result=$result")
 
         scope.launch {
-            when {
-                saved -> {
+            when (result) {
+                WriteResult.Success -> {
                     notice = null
-                    registered = newTag
+                    pending = newTag
                 }
-                result is WriteResult.Failure -> notice = Notice(result.reason, ok = false)
-                else -> notice = Notice("태그에는 썼지만 저장하지 못했어요.\n다시 시도해 주세요.", ok = false)
+                is WriteResult.Failure -> notice = Notice(result.reason, ok = false)
             }
         }
     }
@@ -189,7 +188,7 @@ fun TagRegisterScreen(
             },
             style = MaterialTheme.typography.bodyMedium,
         )
-        if (type == TagType.BED && hasBedTag) {
+        if (type == TagType.BED && hadBedTag) {
             Text(
                 "이미 취침 태그가 있어요.\n새로 등록하면 기존 취침 태그는 더 이상 인정되지 않아요.",
                 color = MaterialTheme.colorScheme.error,
@@ -223,27 +222,34 @@ fun TagRegisterScreen(
         }
     }
 
-    registered?.let { tag ->
+    pending?.let { tag ->
         LabelDialog(
-            defaultLabel = tag.alias,
             onConfirm = { label ->
                 scope.launch {
-                    val finalLabel = label.ifEmpty { tag.alias }
-                    if (finalLabel != tag.alias) {
-                        runCatching { tags.rename(tag.id, finalLabel) }
-                            .onFailure { Log.e(AppConfig.LOG_TAG, "태그 레이블 저장 실패", it) }
+                    val finalTag = tag.copy(alias = label.ifEmpty { tag.alias })
+                    val saved = runCatching { tags.register(finalTag) }
+                        .onFailure { Log.e(AppConfig.LOG_TAG, "태그 DB 등록 실패", it) }
+                        .isSuccess
+                    if (saved) {
+                        Toast.makeText(context, "'${finalTag.alias}' ${tag.type.label()}를 등록했어요.", Toast.LENGTH_SHORT).show()
+                        onDone()
+                    } else {
+                        notice = Notice("태그에는 썼지만 저장하지 못했어요.\n다시 시도해 주세요.", ok = false)
+                        pending = null
                     }
-                    Toast.makeText(context, "'$finalLabel' ${tag.type.label()}를 등록했어요.", Toast.LENGTH_SHORT).show()
-                    onDone()
                 }
+            },
+            onCancel = {
+                notice = null
+                pending = null
             },
         )
     }
 }
 
-/** 태그를 찍은 뒤 레이블을 정하는 팝업. 이미 등록이 끝났으므로 취소 없이 확인만 둔다. 비우면 [defaultLabel] */
+/** 태그를 찍은 뒤 레이블을 정하는 팝업. 확인을 눌러야 등록되고, 취소하면 등록하지 않는다. 비우면 기본 레이블 */
 @Composable
-private fun LabelDialog(defaultLabel: String, onConfirm: (String) -> Unit) {
+private fun LabelDialog(onConfirm: (String) -> Unit, onCancel: () -> Unit) {
     var label by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = { },
@@ -260,6 +266,7 @@ private fun LabelDialog(defaultLabel: String, onConfirm: (String) -> Unit) {
             }
         },
         confirmButton = { TextButton(onClick = { onConfirm(label.trim()) }) { Text("확인") } },
+        dismissButton = { TextButton(onClick = onCancel) { Text("취소") } },
     )
 }
 

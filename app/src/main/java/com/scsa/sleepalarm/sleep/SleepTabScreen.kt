@@ -198,9 +198,11 @@ private fun RecordRow(record: SleepRecord, zone: ZoneId, onClick: () -> Unit) {
         // 달 아이콘 + 취침 시각, 해 아이콘 + 기상 시각
         supportingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // 시각 칸 너비를 고정해 취침 기록이 없어도 해 아이콘과 기상 시각 위치가 줄마다 같다
-                TimeWithIcon(R.drawable.ic_moon, started?.let { formatClock(it.toLocalTime()) }.orEmpty())
-                Spacer(Modifier.width(10.dp))
+                // 취침 기록이 없으면 달 칸을 빼고 기상 시각만 보여 준다
+                if (started != null) {
+                    TimeWithIcon(R.drawable.ic_moon, formatClock(started.toLocalTime()))
+                    Spacer(Modifier.width(10.dp))
+                }
                 TimeWithIcon(R.drawable.ic_sun, formatClock(woke.toLocalTime()))
             }
         },
@@ -218,7 +220,6 @@ private fun TimeWithIcon(@DrawableRes icon: Int, text: String) {
         modifier = Modifier.size(14.dp),
     )
     Spacer(Modifier.width(4.dp))
-    // 기록이 없으면 빈칸으로 두되 자리는 그대로 차지한다
     Text(text, maxLines = 1, modifier = Modifier.width(TIME_TEXT_WIDTH))
 }
 
