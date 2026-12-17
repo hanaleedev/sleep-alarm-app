@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.scsa.sleepalarm.SleepAlarmApp
 import com.scsa.sleepalarm.core.SleepRecord
+import com.scsa.sleepalarm.ui.SubScreenHeader
 import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
@@ -69,41 +70,45 @@ fun RecordEditScreen(record: SleepRecord?, onDone: () -> Unit, modifier: Modifie
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(if (record == null) "기록 추가" else "기록 수정", style = MaterialTheme.typography.headlineMedium)
+        // 내 스케줄·설정 하위 화면과 같은 머리글(왼쪽 뒤로, 가운데 제목)
+        SubScreenHeader(if (record == null) "기록 추가" else "기록 수정", onDone)
 
         FieldRow("기상 날짜", formatDayTitle(wakeDate)) { pickingDate = true }
 
+        // 한 화면에 다 들어가도록 휠은 3칸만 보여 준다
         Text("취침 시각", style = MaterialTheme.typography.titleMedium)
-        TimeWheel(initial = bedtime, onChange = { bedtime = it })
+        TimeWheel(initial = bedtime, onChange = { bedtime = it }, visibleCount = 3)
         Text("기상 시각", style = MaterialTheme.typography.titleMedium)
-        TimeWheel(initial = wakeTime, onChange = { wakeTime = it })
+        TimeWheel(initial = wakeTime, onChange = { wakeTime = it }, visibleCount = 3)
 
         Text(
-            if (times.startedAt == null) "수면 시간: 측정 안 함"
+            if (times.startedAt == null) "수면 시간: 측정 불가"
             else "수면 시간: ${formatSleepDuration(Duration.between(times.startedAt, times.wokeAt))}",
             style = MaterialTheme.typography.titleMedium,
         )
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
-        Button(
-            onClick = {
-                scope.launch {
-                    app.sleepRepository.saveManual(
-                        SleepRecord(record?.id ?: 0L, times.startedAt, times.wokeAt, record?.alarmId, manual = true)
-                    )
-                    onDone()
+        // 저장·취소·삭제는 서로 가깝게 묶는다
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Button(
+                onClick = {
+                    scope.launch {
+                        app.sleepRepository.saveManual(
+                            SleepRecord(record?.id ?: 0L, times.startedAt, times.wokeAt, record?.alarmId, manual = true)
+                        )
+                        onDone()
+                    }
+                },
+                enabled = error == null,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("저장") }
+            if (record != null) {
+                TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("기록 삭제", color = MaterialTheme.colorScheme.error)
                 }
-            },
-            enabled = error == null,
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("저장") }
-        OutlinedButton(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("취소") }
-        if (record != null) {
-            TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
-                Text("기록 삭제", color = MaterialTheme.colorScheme.error)
             }
         }
     }
@@ -160,6 +165,7 @@ private fun DatePickDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDi
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
     ) {
-        DatePicker(state = state)
+        // 선택한 날짜를 크게 보여 주는 제목·머리글과 입력 방식 전환은 빼고 달력만 둔다
+        DatePicker(state = state, title = null, headline = null, showModeToggle = false)
     }
 }

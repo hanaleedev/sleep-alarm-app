@@ -37,7 +37,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -534,8 +533,9 @@ private fun LabelDialog(current: String, onConfirm: (String) -> Unit, onDismiss:
 }
 
 /**
- * 해제할 태그 팝업. 맨 위 "태그 선택 안 함"(기본 알람), 그 아래 "내 태그"에서 여러 개를 고른다.
- * 기상 태그가 없으면 "태그 등록하기"를 보여 주고, 누르면 [onRegisterTag]로 설정의 태그 등록 화면을 연다.
+ * 해제할 태그 팝업. "선택 안 함"(기본 알람)과 내 기상 태그를 한 목록에서 하나만 고른다.
+ * 우상단 "+ 등록"을 누르면 [onRegisterTag]로 설정의 태그 등록 화면을 연다.
+ * 예전에 여러 태그를 골랐던 알람은 새로 고르기 전까지 그대로 둔다.
  */
 @Composable
 private fun TagPickerDialog(
@@ -548,21 +548,20 @@ private fun TagPickerDialog(
     var selection by remember { mutableStateOf(initialSelection) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("해제할 태그") },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("해제할 태그", modifier = Modifier.weight(1f))
+                TextButton(onClick = onRegisterTag) { Text("+ 등록") }
+            }
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 PickerRow(NO_TAG_TITLE, onClick = { selection = emptySet() }) {
                     RadioButton(selected = selection.isEmpty(), onClick = null)
                 }
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                SectionTitle("내 태그")
-                if (tags.isEmpty()) {
-                    PickerRow("+ 태그 등록하기", onClick = onRegisterTag, color = MaterialTheme.colorScheme.primary)
-                }
                 tags.forEach { tag ->
-                    val checked = tag.id in selection
-                    PickerRow(tag.alias, onClick = { selection = if (checked) selection - tag.id else selection + tag.id }) {
-                        Checkbox(checked = checked, onCheckedChange = null)
+                    PickerRow(tag.alias, onClick = { selection = setOf(tag.id) }) {
+                        RadioButton(selected = selection == setOf(tag.id), onClick = null)
                     }
                 }
             }
@@ -595,16 +594,6 @@ private fun SettingRow(title: String, value: String, onClick: () -> Unit) {
         )
         Text("  >", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(vertical = 4.dp),
-    )
 }
 
 /** 팝업 목록의 한 줄: 왼쪽 선택 표시(없을 수 있음)와 이름 */

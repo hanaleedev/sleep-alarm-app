@@ -4,4 +4,6 @@
     <color name="white">#FFFFFFFF</color>
     <!-- 앱 배경색. Compose 테마(ui/theme/Theme.kt)의 라임 배경과 같은 값으로 둔다 -->
     <color name="app_background">#FF0B0B0F</color>
+    <!-- 라이트 핑크 배경. Theme.kt의 핑크 배경과 같은 값 -->
+    <color name="app_background_light">#FFF8F3F6</color>
 </resources>

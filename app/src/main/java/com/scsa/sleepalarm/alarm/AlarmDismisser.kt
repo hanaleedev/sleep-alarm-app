@@ -26,6 +26,7 @@ object AlarmDismisser {
         Log.d(AppConfig.LOG_TAG, "알람 해제")
 
         AlarmService.stop(app)
+        RingingTags.reset()
         runCatching { app.stateStore.set(SleepState.IDLE) }
             .onFailure { Log.e(AppConfig.LOG_TAG, "해제 후 상태 저장 실패", it) }
 
