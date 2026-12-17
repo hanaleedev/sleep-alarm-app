@@ -197,7 +197,7 @@ fun PermissionScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        SubScreenHeader("권한 설정", onBack)
+        SubScreenHeader("권한", onBack)
 
         // 미허용을 누르면 시스템 설정으로 보낸다. 팝업은 두 번 거부하면 더 뜨지 않기 때문이다
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

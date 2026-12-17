@@ -17,7 +17,6 @@ import com.scsa.sleepalarm.R
 import com.scsa.sleepalarm.SleepAlarmApp
 import com.scsa.sleepalarm.core.AppConfig
 import com.scsa.sleepalarm.core.SleepState
-import java.time.LocalTime
 
 /** 목표 취침 시각에 "잘 시간이에요" 알림을 보내고 다음 날로 다시 예약한다. 이미 수면 중이면 보내지 않는다. */
 class BedtimeReminderReceiver : BroadcastReceiver() {
@@ -28,11 +27,11 @@ class BedtimeReminderReceiver : BroadcastReceiver() {
         val state = (context.applicationContext as SleepAlarmApp).stateStore.state.value
         Log.d(AppConfig.LOG_TAG, "목표 취침 알림 수신: state=$state")
 
-        if (state != SleepState.SLEEPING) notify(context, schedule)
+        if (state != SleepState.SLEEPING) notify(context)
         BedtimeReminder.reschedule(context, schedule, afterFire = true)
     }
 
-    private fun notify(context: Context, schedule: BedtimeSchedule) {
+    private fun notify(context: Context) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
@@ -53,9 +52,7 @@ class BedtimeReminderReceiver : BroadcastReceiver() {
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_tab_sleep)
             .setContentTitle("잘 시간이에요")
-            .setContentText(
-                "목표 취침 ${formatClock(LocalTime.of(schedule.hour, schedule.minute))}. 침대 태그를 찍고 잠자리에 들어요."
-            )
+            .setContentText("침대 태그를 찍고 잠자리에 들어요")
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(open)
             .setAutoCancel(true)

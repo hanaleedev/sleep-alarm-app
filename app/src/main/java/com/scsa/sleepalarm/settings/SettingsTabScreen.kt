@@ -105,7 +105,7 @@ fun SettingsTabScreen(
 
             // 알람을 끄는 기상 태그가 없으면 미등록으로 본다. 불러오기 전에는 표시하지 않는다
             SettingsEntry(
-                "NFC 태그 연결",
+                "NFC 태그",
                 onClick = { page = SettingsPage.NFC },
                 warning = "미등록".takeIf { loadedTags != null && wakeTags.isEmpty() },
             ) {
@@ -113,7 +113,7 @@ fun SettingsTabScreen(
             }
 
             SettingsEntry(
-                "비콘 연결",
+                "비콘",
                 onClick = { page = SettingsPage.BEACON },
                 warning = "미등록".takeIf { beacon == null },
             ) {
@@ -122,7 +122,7 @@ fun SettingsTabScreen(
 
             // 하나라도 허용되지 않았으면(위치는 '항상 허용'까지) 미허용으로 표시한다
             SettingsEntry(
-                "권한 설정",
+                "권한",
                 onClick = { page = SettingsPage.PERMISSION },
                 warning = "미허용".takeIf { !permissionsGranted },
             ) {
@@ -164,7 +164,7 @@ fun SettingsTabScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             BackHandler { page = SettingsPage.MAIN }
-            SubScreenHeader("NFC 태그 연결") { page = SettingsPage.MAIN }
+            SubScreenHeader("NFC 태그") { page = SettingsPage.MAIN }
 
             // 기상 태그를 위에, 침대 태그를 아래에 따로된 카드로 둔다
             Card(modifier = Modifier.fillMaxWidth()) {
