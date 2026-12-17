@@ -2,4 +2,6 @@
 <resources>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <!-- 앱 배경색. Compose 테마(ui/theme/Theme.kt)의 AppBackground와 같은 값으로 둔다 -->
+    <color name="app_background">#FF141218</color>
 </resources>

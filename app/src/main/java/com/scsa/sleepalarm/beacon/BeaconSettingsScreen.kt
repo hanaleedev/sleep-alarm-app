@@ -146,7 +146,7 @@ fun BeaconSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        SubScreenHeader("비콘 연결", onBack)
+        SubScreenHeader("비콘", onBack)
 
         // 알람 시각에 스캔할 수 없는 이유. 등록이 안 됐으면 아래 등록 칸이 보인다
         val problem = alarmProblem
