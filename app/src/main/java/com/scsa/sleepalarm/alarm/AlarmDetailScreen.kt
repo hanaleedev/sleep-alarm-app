@@ -19,6 +19,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.scsa.sleepalarm.R
+import com.scsa.sleepalarm.ui.SubScreenHeader
 import com.scsa.sleepalarm.ui.theme.BbeonColors
 import com.scsa.sleepalarm.ui.theme.BbeonTheme
 import com.scsa.sleepalarm.ui.theme.bbeonCard
@@ -174,36 +175,8 @@ private fun AlarmEditor(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // 취소 · 제목 · 저장(포인트 색 버튼)
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-            Text(
-                "취소",
-                fontWeight = FontWeight.SemiBold,
-                color = BbeonTheme.colors.overlay.copy(alpha = 0.5f),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .clickable(onClick = onClose)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-            )
-            Text(
-                if (isNew) "새 알람" else "알람 편집",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.ExtraBold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                "저장",
-                fontWeight = FontWeight.ExtraBold,
-                color = colors.onPrimary,
-                modifier = Modifier
-                    .shadow(10.dp, RoundedCornerShape(50), ambientColor = colors.glowPrimary, spotColor = colors.glowPrimary)
-                    .clip(RoundedCornerShape(50))
-                    .background(colors.primary)
-                    .clickable(onClick = ::save)
-                    .padding(horizontal = 18.dp, vertical = 7.dp),
-            )
-        }
+        // 다른 하위 화면과 같은 머리글: 뒤로 · 제목 · 저장
+        SubScreenHeader(if (isNew) "새 알람" else "알람 편집", onBack = onClose, onSave = ::save)
 
         // 시각: 시 : 분 휠과 AM/PM 알약 버튼을 한 카드에
         Row(

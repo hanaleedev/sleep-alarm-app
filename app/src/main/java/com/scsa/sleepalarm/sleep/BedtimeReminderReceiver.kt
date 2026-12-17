@@ -50,7 +50,8 @@ class BedtimeReminderReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_tab_sleep)
+            // 알람 알림과 같이 앱 아이콘 모양(시계 + 번개)을 작은 아이콘으로 쓴다
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("잘 시간이에요")
             .setContentText("침대 태그를 찍고 잠자리에 들어요")
             .setCategory(NotificationCompat.CATEGORY_REMINDER)

@@ -18,12 +18,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,6 +92,10 @@ fun AlarmTabScreen(
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     // 수면 스케줄(목표 취침 알림) 화면. 화면은 A의 sleep/ScheduleScreen을 그대로 쓴다
     var showSchedule by rememberSaveable { mutableStateOf(false) }
+    // 편집 모드: 각 알람 왼쪽에 삭제 버튼을 보여 준다. 알람이 다 지워지면 저절로 끝난다
+    var deleteMode by rememberSaveable { mutableStateOf(false) }
+    val noAlarms = savedAlarms.isEmpty()
+    LaunchedEffect(noAlarms) { if (noAlarms) deleteMode = false }
 
     if (showSchedule) {
         ScheduleScreen(onBack = { showSchedule = false }, modifier = modifier)
@@ -107,7 +114,13 @@ fun AlarmTabScreen(
     }
 
     Column(modifier = modifier) {
-        Header(colors = colors, onAdd = { editingId = NEW_ALARM_ID })
+        Header(
+            colors = colors,
+            showEdit = alarms.isNotEmpty(),
+            editing = deleteMode,
+            onToggleEdit = { deleteMode = !deleteMode },
+            onAdd = { editingId = NEW_ALARM_ID },
+        )
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -139,24 +152,86 @@ fun AlarmTabScreen(
             }
 
             items(alarms, key = { it.id }) { alarm ->
-                AlarmCard(
-                    alarm = alarm,
-                    tags = tags,
-                    colors = colors,
-                    onClick = { editingId = alarm.id },
-                    onToggle = { enabled ->
-                        scope.launch {
-                            app.alarmRepository.setEnabled(alarm.id, enabled)
-                            scheduler.rescheduleAll()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (deleteMode) {
+                        IconButton(onClick = {
+                            scope.launch {
+                                app.alarmRepository.delete(alarm.id)
+                                scheduler.rescheduleAll()
+                            }
+                        }) {
+                            Icon(
+                                painterResource(R.drawable.ic_delete),
+                                contentDescription = "알람 삭제",
+                                tint = MaterialTheme.colorScheme.error,
+                            )
                         }
-                    },
-                )
+                    }
+                    Box(Modifier.weight(1f)) {
+                        AlarmCard(
+                            alarm = alarm,
+                            tags = tags,
+                            colors = colors,
+                            // 편집 모드에서는 카드를 눌러도 상세를 열지 않는다
+                            onClick = { if (!deleteMode) editingId = alarm.id },
+                            onToggle = { enabled ->
+                                scope.launch {
+                                    app.alarmRepository.setEnabled(alarm.id, enabled)
+                                    scheduler.rescheduleAll()
+                                }
+                            },
+                        )
+                    }
+                }
             }
         }
     }
 }
 
-/** 탭 안 구역 제목(수면 스케줄, 알람). 수면 탭의 통계·기록 제목과 같은 크기 */
+/**
+ * 머리글의 + 왼쪽 "편집" 버튼. 누르면 포인트 색 ✓ 버튼으로 바뀌고, ✓를 누르면 편집이 끝난다.
+ */
+@Composable
+private fun EditToggle(editing: Boolean, colors: BbeonColors, onToggle: () -> Unit) {
+    if (editing) {
+        Box(
+            modifier = Modifier
+                .size(HEADER_BUTTON_SIZE)
+                .clip(CircleShape)
+                .background(colors.primary)
+                .clickable(onClick = onToggle),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_check),
+                contentDescription = "편집 끝",
+                tint = colors.onPrimary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .height(HEADER_BUTTON_SIZE)
+                .clip(RoundedCornerShape(50))
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "편집",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = colors.textMuted,
+            )
+        }
+    }
+}
+
+/** 머리글 버튼(편집 ✓, +) 크기. 수면 탭의 기록 추가 버튼과 같다 */
+private val HEADER_BUTTON_SIZE = 36.dp
+
+/** 탭 안 구역 제목(수면 알림, 알람). 수면 탭의 통계·기록 제목과 같은 크기 */
 @Composable
 private fun SectionTitle(text: String) {
     Text(
@@ -207,9 +282,15 @@ private fun SleepScheduleCard(schedule: BedtimeSchedule, colors: BbeonColors, on
     }
 }
 
-/** 왼쪽 번개 로고와 앱 이름, 오른쪽 알람 추가 버튼 */
+/** 왼쪽 번개 로고와 앱 이름, 오른쪽 편집 버튼(알람이 있을 때만)과 알람 추가 버튼 */
 @Composable
-private fun Header(colors: BbeonColors, onAdd: () -> Unit) {
+private fun Header(
+    colors: BbeonColors,
+    showEdit: Boolean,
+    editing: Boolean,
+    onToggleEdit: () -> Unit,
+    onAdd: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -233,16 +314,24 @@ private fun Header(colors: BbeonColors, onAdd: () -> Unit) {
             fontStyle = FontStyle.Italic,
             modifier = Modifier.weight(1f),
         )
+        if (showEdit) {
+            EditToggle(editing = editing, colors = colors, onToggle = onToggleEdit)
+            Spacer(Modifier.width(8.dp))
+        }
+        // 배경에 가까운 둥근 버튼에 포인트 색 + (수면 탭 기록 추가 버튼과 같은 모양)
         Box(
             modifier = Modifier
-                .shadow(12.dp, RoundedCornerShape(14.dp), ambientColor = colors.glowPrimary, spotColor = colors.glowPrimary)
-                .size(44.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(colors.primary)
+                .size(HEADER_BUTTON_SIZE)
+                .bbeonCard(colors, shape = CircleShape)
                 .clickable(onClick = onAdd),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(R.drawable.ic_add), contentDescription = "알람 추가", tint = colors.onPrimary)
+            Icon(
+                painterResource(R.drawable.ic_add),
+                contentDescription = "알람 추가",
+                tint = colors.primary,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }

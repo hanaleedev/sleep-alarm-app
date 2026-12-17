@@ -2,7 +2,8 @@ package com.scsa.sleepalarm.sleep
 
 import com.scsa.sleepalarm.ui.theme.transparentListItemColors
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import com.scsa.sleepalarm.ui.theme.bbeonCard
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -166,22 +167,21 @@ private fun StatLine(label: String, value: String?) {
     }
 }
 
-/** 기록 추가 버튼. 알람 탭의 알람 추가 버튼과 같은 모양(조금 작게) */
+/** 기록 추가 버튼. 알람 탭의 알람 추가 버튼과 같은 모양(배경에 가까운 둥근 버튼에 포인트 색 +) */
 @Composable
 private fun AddButton(onClick: () -> Unit) {
     val colors = BbeonTheme.colors
     Box(
         modifier = Modifier
             .size(36.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(colors.primary)
+            .bbeonCard(colors, shape = CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             painterResource(R.drawable.ic_add),
             contentDescription = "기록 추가",
-            tint = colors.onPrimary,
+            tint = colors.primary,
             modifier = Modifier.size(20.dp),
         )
     }
