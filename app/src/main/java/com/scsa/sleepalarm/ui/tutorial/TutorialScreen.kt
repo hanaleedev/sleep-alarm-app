@@ -29,6 +29,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -39,10 +42,13 @@ import com.scsa.sleepalarm.R
 import com.scsa.sleepalarm.ui.theme.BbeonTheme
 import kotlinx.coroutines.launch
 
-/** 슬라이드 칸 높이. 제목은 두 줄, 그림은 가장 큰 앱 아이콘, 본문은 두 줄이 들어간다 */
+/**
+ * 슬라이드 칸 높이. 제목은 두 줄, 그림은 가장 큰 앱 아이콘, 본문은 두 줄이 들어간다.
+ * 제목 칸과 본문 칸 높이를 같게 두어 그림이 항상 가운데 오게 한다.
+ */
 private val TITLE_HEIGHT = 80.dp
 private val PICTURE_HEIGHT = 170.dp
-private val TEXT_HEIGHT = 56.dp
+private val TEXT_HEIGHT = TITLE_HEIGHT
 
 private const val PREFS_NAME = "tutorial"
 private const val KEY_DONE = "done"
@@ -64,9 +70,8 @@ private class Slide(
 
 private val slides = listOf(
     Slide(
-        title = "무조건 깨우는 알람",
+        title = "원활한 알람 사용을 위해\n몇 가지 설정이 필요해요",
         picture = { AppIconPicture() },
-        text = "원활한 알람 사용을 위해\n몇 가지 설정이 필요해요",
     ),
     Slide(
         title = "알람 설정을 위해\n준비해 주세요",
@@ -78,15 +83,26 @@ private val slides = listOf(
         },
     ),
     Slide(
-        title = "집에서는 태그로만 꺼져요",
+        title = "태그를 찍어야 꺼지는 알람",
         picture = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CircleIcon(R.drawable.ic_tut_home, 96.dp)
+                HomeBeaconIcon(detected = true)
                 Arrow()
                 CircleIcon(R.drawable.ic_tut_nfc, 96.dp)
             }
         },
-        text = "집 밖이라 비콘이 안 잡히면\n버튼으로 끌 수 있어요",
+        text = "알람에 태그를 지정하면\n집에서는 그 태그로만 꺼져요",
+    ),
+    Slide(
+        title = "버튼으로 끄는 알람",
+        picture = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                HomeBeaconIcon(detected = false)
+                Arrow()
+                OffButtonPicture()
+            }
+        },
+        text = "집 비콘이 감지되지 않거나\n태그가 없으면 버튼으로 꺼요",
     ),
     Slide(
         title = "수면은 자동 기록",
@@ -103,7 +119,7 @@ private val slides = listOf(
 
 /**
  * 앱 사용 튜토리얼. 맨 처음 실행 때 보여 주고, 설정의 "사용 튜토리얼"에서 다시 볼 수 있다.
- * 옆으로 넘기거나 [다음]을 눌러 넘긴다. [onSkip]은 건너뛰기, [onGoToSettings]는 마지막 장의 "설정하러 가기".
+ * 옆으로 넘기거나 [다음]을 눌러 넘긴다. [onSkip]은 건너뛰기, [onGoToSettings]는 마지막 장의 "설정하기".
  */
 @Composable
 fun TutorialScreen(onSkip: () -> Unit, onGoToSettings: () -> Unit, modifier: Modifier = Modifier) {
@@ -120,39 +136,36 @@ fun TutorialScreen(onSkip: () -> Unit, onGoToSettings: () -> Unit, modifier: Mod
             SlidePage(slides[page])
         }
 
-        // 지금 몇 번째 장인지 보여 주는 점
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 16.dp),
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            repeat(slides.size) { index ->
-                val selected = index == pagerState.currentPage
-                Box(
-                    Modifier
-                        .padding(horizontal = 4.dp)
-                        .size(width = if (selected) 24.dp else 8.dp, height = 8.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (selected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.outlineVariant
-                        )
-                )
-            }
-        }
-
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        // 이전 · 장 표시 점 · 다음을 한 줄에 둔다. 점은 항상 가운데
+        Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
             if (pagerState.currentPage > 0) {
-                TextButton(onClick = {
-                    scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
-                }) { Text("이전") }
+                TextButton(
+                    onClick = { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) } },
+                    modifier = Modifier.align(Alignment.CenterStart),
+                ) { Text("이전") }
             }
-            Spacer(Modifier.weight(1f))
-            Button(onClick = {
-                if (last) onGoToSettings()
-                else scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
-            }) { Text(if (last) "설정하러 가기" else "다음") }
+            Row(horizontalArrangement = Arrangement.Center) {
+                repeat(slides.size) { index ->
+                    val selected = index == pagerState.currentPage
+                    Box(
+                        Modifier
+                            .padding(horizontal = 4.dp)
+                            .size(width = if (selected) 24.dp else 8.dp, height = 8.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outlineVariant
+                            )
+                    )
+                }
+            }
+            Button(
+                onClick = {
+                    if (last) onGoToSettings()
+                    else scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                },
+                modifier = Modifier.align(Alignment.CenterEnd),
+            ) { Text(if (last) "설정하기" else "다음") }
         }
     }
 }
@@ -171,7 +184,8 @@ private fun SlidePage(slide: Slide) {
         Box(Modifier.fillMaxWidth().height(TITLE_HEIGHT), contentAlignment = Alignment.BottomCenter) {
             Text(
                 slide.title,
-                style = MaterialTheme.typography.headlineMedium,
+                // 본문(16sp)의 1.5배. 모든 장이 같은 크기를 쓴다
+                style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
             )
@@ -179,6 +193,7 @@ private fun SlidePage(slide: Slide) {
         Box(Modifier.fillMaxWidth().height(PICTURE_HEIGHT), contentAlignment = Alignment.Center) {
             slide.picture()
         }
+        // 본문이 없는 장도 빈 칸을 두어 그림 위치를 모든 장에서 같게(가운데) 맞춘다
         Box(Modifier.fillMaxWidth().height(TEXT_HEIGHT), contentAlignment = Alignment.TopCenter) {
             slide.text?.let {
                 Text(
@@ -238,7 +253,69 @@ private fun CircleIcon(@DrawableRes icon: Int, size: Dp) {
 private fun LabeledIcon(@DrawableRes icon: Int, label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CircleIcon(icon, 110.dp)
-        Text(label, style = MaterialTheme.typography.titleLarge)
+        // 다른 장 본문과 같은 색
+        Text(label, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * 집 아이콘 오른쪽 아래에 블루투스(비콘) 배지를 붙인다.
+ * [detected]면 포인트 색 배지, 아니면 회색 배지에 빨간 빗금을 그어 감지 안 됨을 보여 준다.
+ */
+@Composable
+private fun HomeBeaconIcon(detected: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    Box(Modifier.size(104.dp)) {
+        Box(Modifier.align(Alignment.TopStart)) { CircleIcon(R.drawable.ic_tut_home, 96.dp) }
+        Box(
+            Modifier
+                .align(Alignment.BottomEnd)
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(if (detected) scheme.primary else scheme.surfaceVariant)
+                .border(2.dp, scheme.background, CircleShape)
+                .drawWithContent {
+                    drawContent()
+                    if (!detected) {
+                        // 감지 안 됨: 배지를 가로지르는 빨간 빗금
+                        val inset = size.width * 0.22f
+                        drawLine(
+                            color = scheme.error,
+                            start = Offset(inset, inset),
+                            end = Offset(size.width - inset, size.height - inset),
+                            strokeWidth = 3.dp.toPx(),
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_tut_bluetooth),
+                contentDescription = if (detected) "비콘 감지됨" else "비콘 감지 안 됨",
+                tint = if (detected) scheme.onPrimary else scheme.onSurfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+/** 알람 화면의 "알람 끄기" 버튼을 닮은 그림 */
+@Composable
+private fun OffButtonPicture() {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.primary)
+            .padding(horizontal = 22.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            "알람 끄기",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onPrimary,
+        )
     }
 }
 
