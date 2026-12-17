@@ -1,7 +1,5 @@
 package com.scsa.sleepalarm.sleep
 
-import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -10,9 +8,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.scsa.sleepalarm.alarm.WheelPicker
+import com.scsa.sleepalarm.alarm.WheelRow
+import com.scsa.sleepalarm.alarm.wheelTextStyle
 import com.scsa.sleepalarm.alarm.to12Hour
 import com.scsa.sleepalarm.alarm.to24Hour
 import java.time.LocalTime
@@ -34,7 +33,7 @@ fun TimeWheel(initial: LocalTime, onChange: (LocalTime) -> Unit, modifier: Modif
 
     fun notifyChange() = currentOnChange(LocalTime.of(to24Hour(hour12, isPm), minute))
 
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+    WheelRow(modifier = modifier) {
         WheelPicker(
             items = HOUR_ITEMS,
             initialIndex = initial12.first - 1,
@@ -42,7 +41,7 @@ fun TimeWheel(initial: LocalTime, onChange: (LocalTime) -> Unit, modifier: Modif
             modifier = Modifier.weight(1f),
             cyclic = true,
         )
-        Text(":", style = MaterialTheme.typography.headlineMedium)
+        Text(":", style = wheelTextStyle())
         WheelPicker(
             items = MINUTE_ITEMS,
             initialIndex = initial.minute,

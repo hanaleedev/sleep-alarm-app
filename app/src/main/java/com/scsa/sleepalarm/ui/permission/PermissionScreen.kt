@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.nfc.NfcAdapter
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -24,7 +23,14 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import com.scsa.sleepalarm.R
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,8 +47,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.scsa.sleepalarm.beacon.isBluetoothOn
-import com.scsa.sleepalarm.beacon.isLocationOn
 import com.scsa.sleepalarm.ui.SubScreenHeader
 
 /** 팝업으로 요청하는 런타임 권한. 백그라운드 위치는 이것들을 허용한 뒤 따로 요청한다 */
@@ -174,9 +178,6 @@ fun PermissionScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     // 값이 바뀌면 화면을 다시 계산하기 위한 신호 (권한 결과, 설정에서 돌아옴)
     var refresh by remember { mutableIntStateOf(0) }
 
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        refresh++
-    }
     val backgroundLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         refresh++
     }
@@ -185,10 +186,10 @@ fun PermissionScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         onPauseOrDispose { }
     }
 
-    // refresh가 바뀔 때마다 권한과 기기 상태를 다시 확인한다
+    // refresh가 바뀔 때마다 권한을 다시 확인한다
     key(refresh) {
-    val allGranted = context.allPermissionsGranted()
     val fineGranted = context.isGranted(Manifest.permission.ACCESS_FINE_LOCATION)
+    val backgroundGranted = context.isGranted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
 
     Column(
         modifier = modifier
@@ -198,53 +199,63 @@ fun PermissionScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     ) {
         SubScreenHeader("권한 설정", onBack)
 
+        // 미허용을 누르면 시스템 설정으로 보낸다. 팝업은 두 번 거부하면 더 뜨지 않기 때문이다
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            StatusCard("알림", context.isGranted(Manifest.permission.POST_NOTIFICATIONS))
+            StatusCard(
+                title = "알림",
+                ok = context.isGranted(Manifest.permission.POST_NOTIFICATIONS),
+                hint = "알림을 허용해 주세요.",
+                onAction = {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    )
+                },
+            )
         }
         StatusCard(
-            "근처 기기·위치",
-            context.isGranted(Manifest.permission.BLUETOOTH_SCAN) && fineGranted,
+            title = "근처 기기",
+            ok = context.isGranted(Manifest.permission.BLUETOOTH_SCAN),
+            hint = "근처 기기를 허용해 주세요.",
+            onAction = { context.openAppSettings() },
         )
+        // 위치는 '항상 허용'이어야 허용으로 본다.
+        // 일반 위치가 허용돼 있으면 위치 권한 화면으로 바로 가고, 아니면 앱 설정을 연다
         StatusCard(
             title = "위치 항상 허용",
-            ok = context.isGranted(Manifest.permission.ACCESS_BACKGROUND_LOCATION),
-            // 백그라운드 위치는 일반 위치를 허용한 뒤에만 요청할 수 있다
-            actionLabel = if (fineGranted) "항상 허용으로 바꾸기" else null,
-            onAction = { backgroundLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) },
+            ok = backgroundGranted,
+            hint = "위치를 '항상 허용'으로 바꿔 주세요.",
+            onAction = {
+                if (fineGranted) {
+                    backgroundLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                } else {
+                    context.openAppSettings()
+                }
+            },
         )
-
-        Text("기기 기능", style = MaterialTheme.typography.titleMedium)
-        val nfc = NfcAdapter.getDefaultAdapter(context)
-        StatusCard(
-            title = if (nfc == null) "NFC (지원 안 함)" else "NFC",
-            ok = nfc?.isEnabled == true,
-            actionLabel = if (nfc == null) null else "NFC 설정",
-            onAction = { context.startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) },
-        )
-        StatusCard(
-            title = "블루투스",
-            ok = context.isBluetoothOn(),
-            actionLabel = "블루투스 설정",
-            onAction = { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
-        )
-        StatusCard(
-            title = "위치",
-            ok = context.isLocationOn(),
-            actionLabel = "위치 설정",
-            onAction = { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
-        )
-
-        if (!allGranted) {
-            Button(
-                onClick = { launcher.launch(requiredPermissions().toTypedArray()) },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("권한 허용하기") }
-            OutlinedButton(
-                onClick = { context.openAppSettings() },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("앱 설정 열기") }
-        }
     }
+    }
+}
+
+/** 미등록·미허용 표시용 노란색 */
+val WarningYellow = Color(0xFFFFC107)
+
+/** 노란 경고 세모와 글자("미등록", "미허용") */
+@Composable
+fun WarningBadge(text: String, modifier: Modifier = Modifier) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            painterResource(R.drawable.ic_warning),
+            contentDescription = null,
+            tint = WarningYellow,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text,
+            color = WarningYellow,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(start = 4.dp),
+        )
     }
 }
 
@@ -252,20 +263,29 @@ fun PermissionScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 private fun StatusCard(
     title: String,
     ok: Boolean,
-    actionLabel: String? = null,
-    onAction: (() -> Unit)? = null,
+    hint: String,
+    onAction: () -> Unit,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Text(
-                    if (ok) "켜짐/허용됨" else "필요",
-                    color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                )
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                // 허용이 안 됐으면 무엇을 해야 하는지 작게 알려 준다
+                if (!ok) {
+                    Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
             }
-            if (!ok && actionLabel != null && onAction != null) {
-                TextButton(onClick = onAction) { Text(actionLabel) }
+            // 허용이면 글자만 두고, 미허용이면 눌러서 설정으로 갈 수 있다
+            if (ok) {
+                Text("허용", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+            } else {
+                WarningBadge(
+                    "미허용",
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onAction)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                )
             }
         }
     }

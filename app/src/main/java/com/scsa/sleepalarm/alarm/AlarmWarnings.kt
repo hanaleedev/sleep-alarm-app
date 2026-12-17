@@ -37,10 +37,11 @@ fun Context.canUseFullScreenIntent(): Boolean =
 
 /**
  * 알람이 제대로 울리지 않게 만드는 설정을 알람 목록 위에 경고로 보여 준다.
+ * 비콘 미등록은 튜토리얼·설정에서 안내하므로 여기서는 보여 주지 않는다.
  * 설정 화면에서 돌아오면 다시 확인한다. 모두 정상이면 아무것도 그리지 않는다.
  */
 @Composable
-fun AlarmWarnings(scheduler: AndroidAlarmScheduler, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
+fun AlarmWarnings(scheduler: AndroidAlarmScheduler, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var canSchedule by remember { mutableStateOf(scheduler.canScheduleExact()) }
     var canFullScreen by remember { mutableStateOf(context.canUseFullScreenIntent()) }
@@ -56,7 +57,7 @@ fun AlarmWarnings(scheduler: AndroidAlarmScheduler, onOpenSettings: () -> Unit, 
         onPauseOrDispose { }
     }
 
-    val beaconWarning = beaconProblem
+    val beaconWarning = beaconProblem?.takeUnless { it == BeaconProblem.NOT_REGISTERED }
     if (canSchedule && canFullScreen && canNotify && beaconWarning == null) return
 
     Card(
@@ -91,11 +92,7 @@ fun AlarmWarnings(scheduler: AndroidAlarmScheduler, onOpenSettings: () -> Unit, 
                 Warning(
                     text = "${beaconWarning.message()} 이대로면 태그 없이 버튼으로 끄는 기본 알람으로 울려요.",
                     button = beaconWarning.settingsLabel(),
-                    onClick = {
-                        // 비콘 등록은 앱 설정 탭에서 한다
-                        if (beaconWarning == BeaconProblem.NOT_REGISTERED) onOpenSettings()
-                        else context.startActivity(beaconWarning.settingsIntent(context))
-                    },
+                    onClick = { context.startActivity(beaconWarning.settingsIntent(context)) },
                 )
             }
             if (!canFullScreen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -124,7 +121,6 @@ private fun Context.packageUri(): Uri = Uri.fromParts("package", packageName, nu
 private fun BeaconProblem.settingsLabel(): String = when (this) {
     BeaconProblem.BLUETOOTH_OFF -> "블루투스 설정"
     BeaconProblem.LOCATION_OFF -> "위치 설정"
-    BeaconProblem.NOT_REGISTERED -> "비콘 등록하러 가기"
     else -> "앱 설정"
 }
 
