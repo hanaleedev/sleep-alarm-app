@@ -2,7 +2,6 @@ package com.scsa.sleepalarm.alarm
 
 import android.app.KeyguardManager
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.os.Bundle
@@ -21,21 +20,22 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -45,6 +45,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,7 +69,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -77,9 +81,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.scsa.sleepalarm.R
 import com.scsa.sleepalarm.SleepAlarmApp
 import com.scsa.sleepalarm.core.AppConfig
-import com.scsa.sleepalarm.core.NfcTag
 import com.scsa.sleepalarm.core.SleepState
-import com.scsa.sleepalarm.core.TagType
 import com.scsa.sleepalarm.nfc.TagPayload
 import com.scsa.sleepalarm.nfc.tagPayload
 import com.scsa.sleepalarm.ui.theme.BbeonColors
@@ -89,7 +91,6 @@ import com.scsa.sleepalarm.ui.theme.bbeonCard
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -102,6 +103,7 @@ import kotlin.math.sin
  * 알람이 울릴 때 잠금 화면 위에 뜨는 화면. 울린 알람에 지정된 기상 태그를 모두 찍어야 꺼진다.
  * 단, 비콘이 안 잡혀 기본 알람으로 울렸으면 끄기 버튼으로도 끈다.
  * 소리는 AlarmService가 내므로 이 화면을 닫아도 소리는 계속 난다.
+ * 찍은 태그는 [RingingTags]에 모으므로 이 화면 밖(태그 인텐트)에서 찍은 태그도 함께 센다.
  */
 class AlarmActivity : ComponentActivity() {
 
@@ -113,9 +115,6 @@ class AlarmActivity : ComponentActivity() {
     private var tagMessage by mutableStateOf<String?>(null)
     private var ringInfo by mutableStateOf<RingInfo?>(null)
 
-    /** 이번 알람에서 지금까지 찍은 지정 태그 ID */
-    private var tappedIds by mutableStateOf(emptySet<String>())
-
     /** 기본 알람이면 그 이유. AlarmService가 RINGING 전에 저장해 둔다. null이면 태그로만 끈다 */
     private var basicReason by mutableStateOf<String?>(null)
 
@@ -124,13 +123,6 @@ class AlarmActivity : ComponentActivity() {
 
     /** 울린 알람의 레이블과 끌 수 있는 태그. 태그를 찍었을 때 다 읽혔을 때까지 기다린다 */
     private lateinit var ringInfoLoad: Deferred<RingInfo>
-
-    /**
-     * 디버그 빌드에서만 보이는 테스트용 끄기. v2에는 비상 해제가 없다.
-     * TODO(M3 전): 시연 전에 제거한다
-     */
-    private val showTestDismiss: Boolean
-        get() = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -151,10 +143,11 @@ class AlarmActivity : ComponentActivity() {
         }
 
         basicReason = runCatching { app.alarmScheduler.basicReason }.getOrNull()
-        ringInfoLoad = lifecycleScope.async { loadRingInfo().also { ringInfo = it } }
+        ringInfoLoad = lifecycleScope.async { RingingTags.load(app).also { ringInfo = it } }
 
         setContent {
             SleepAlarmTheme {
+                val tappedIds by RingingTags.tapped.collectAsState()
                 AlarmScreen(
                     labels = ringInfo?.labels.orEmpty(),
                     tags = ringInfo?.allowedTags?.map { TagProgress(it.alias, it.id in tappedIds) },
@@ -166,7 +159,6 @@ class AlarmActivity : ComponentActivity() {
                     onBasicDismiss = { AlarmDismisser.dismiss(this) },
                     onUnlock = ::requestUnlock,
                     onOpenNfcSettings = { startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) },
-                    onTestDismiss = if (showTestDismiss) ({ AlarmDismisser.dismiss(this) }) else null,
                 )
             }
         }
@@ -209,26 +201,6 @@ class AlarmActivity : ComponentActivity() {
         super.onPause()
     }
 
-    /** 울린 알람들의 레이블과 끌 수 있는 태그를 읽는다. 실패해도 등록된 기상 태그로는 끌 수 있게 한다 */
-    private suspend fun loadRingInfo(): RingInfo {
-        val tags = runCatching { app.tagRepository.tags().first() }
-            .onFailure { Log.e(AppConfig.LOG_TAG, "태그 목록 읽기 실패", it) }
-            .getOrDefault(emptyList())
-        val alarms = app.alarmScheduler.ringingAlarmIds.mapNotNull { id ->
-            runCatching { app.alarmRepository.get(id) }
-                .onFailure { Log.e(AppConfig.LOG_TAG, "울린 알람 읽기 실패: $id", it) }
-                .getOrNull()
-        }
-        val wakeIds = tags.filter { it.type == TagType.WAKE }.map { it.id }.toSet()
-        val rule = dismissRule(alarms.map { it.tagIds }, wakeIds)
-        return RingInfo(
-            labels = alarms.map { it.label }.filter { it.isNotBlank() }.distinct(),
-            rule = rule,
-            allowedTags = tags.filter { it.id in rule.tagIds },
-            registeredIds = tags.map { it.id }.toSet(),
-        )
-    }
-
     private fun onTagDiscovered(tag: Tag) {
         val payload = tag.tagPayload()
         Log.d(AppConfig.LOG_TAG, "알람 화면 태그: $payload")
@@ -237,28 +209,7 @@ class AlarmActivity : ComponentActivity() {
 
     private fun handleTag(payload: TagPayload?) {
         lifecycleScope.launch {
-            val info = ringInfoLoad.await()
-            if (app.stateStore.state.value != SleepState.RINGING) return@launch
-            // 아직 안 찍은 태그 이름. 하나만 찍으면 되는 경우에는 전부 보여 준다
-            val remaining = info.allowedTags
-                .filter { !info.rule.needAll || it.id !in tappedIds }
-                .joinToString { it.alias }
-            val how = if (info.rule.needAll) "를 모두 찍어야" else " 중 하나를 찍어야"
-            when (checkTag(payload, info.rule.tagIds, info.registeredIds)) {
-                TagCheck.MATCH -> {
-                    val id = payload?.id ?: return@launch
-                    if (id in tappedIds) {
-                        tagMessage = "이미 찍은 태그예요. 남은 태그: $remaining"
-                        return@launch
-                    }
-                    tappedIds = tappedIds + id
-                    tagMessage = null
-                    if (isDismissed(tappedIds, info.rule)) AlarmDismisser.dismiss(this@AlarmActivity)
-                }
-                TagCheck.BED -> tagMessage = "침대 태그예요. $remaining 태그$how 알람이 꺼져요."
-                TagCheck.NOT_ASSIGNED -> tagMessage = "이 알람에 지정된 태그가 아니에요. $remaining 태그$how 꺼져요."
-                TagCheck.UNKNOWN -> tagMessage = "등록되지 않은 태그예요. $remaining 태그$how 꺼져요."
-            }
+            tagMessage = RingingTags.onTag(this@AlarmActivity, payload, ringInfoLoad.await())
         }
     }
 
@@ -282,13 +233,6 @@ class AlarmActivity : ComponentActivity() {
     }
 }
 
-private class RingInfo(
-    val labels: List<String>,
-    val rule: DismissRule,
-    val allowedTags: List<NfcTag>,
-    val registeredIds: Set<String>,
-)
-
 private enum class NfcStatus { ON, OFF, UNSUPPORTED }
 
 /** 화면에 보여 줄 태그와 찍었는지 여부 */
@@ -299,7 +243,11 @@ private val clockFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm",
 private val amPmFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("a", Locale.US)
 private val dateFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("M월 d일 EEEE", Locale.KOREAN)
 
-private val PanelShape = RoundedCornerShape(26.dp)
+/** 시각을 담는 원의 최대 크기. 화면이 좁으면 줄인다 */
+private val CircleMaxSize = 280.dp
+
+/** 태그 안내와 끄기 버튼이 들어가는 칸. 두 경우 모두 같은 크기·위치다 */
+private val ActionPanelHeight = 168.dp
 
 @Composable
 private fun AlarmScreen(
@@ -313,7 +261,6 @@ private fun AlarmScreen(
     onBasicDismiss: () -> Unit,
     onUnlock: () -> Unit,
     onOpenNfcSettings: () -> Unit,
-    onTestDismiss: (() -> Unit)? = null,
 ) {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
@@ -333,26 +280,137 @@ private fun AlarmScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .drawBehind { drawRingingBackground(colors, pulse) },
+            .background(MaterialTheme.colorScheme.background),
     ) {
+        val circleSize = minOf(CircleMaxSize, maxWidth - 48.dp)
+        // 원과 아래 칸의 위치는 화면 크기로만 정한다. 안내 문구가 늘어도 아래쪽 칸 안에서만 늘어나므로 원은 움직이지 않는다
         Column(
             modifier = Modifier
-                .verticalScroll(rememberScrollState())
-                .heightIn(min = maxHeight)
-                .fillMaxWidth()
+                .fillMaxSize()
                 .safeDrawingPadding()
                 .padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             DatePill(now.format(dateFormat), colors)
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.weight(0.35f))
 
-            // 시각은 크게 보여 주되, 찍어야 할 태그 별칭보다는 작게 둔다
+            ClockCircle(
+                time = now.format(clockFormat),
+                amPm = now.format(amPmFormat),
+                label = labels.joinToString().ifEmpty { "일어날 시간이에요!" },
+                size = circleSize,
+                pulse = pulse,
+                colors = colors,
+            )
+
+            // 원 아래쪽 끝과 화면 맨 아래 사이의 한가운데에 태그 칸(또는 끄기 버튼)을 둔다.
+            // 위아래 빈칸의 비중이 같아서 안내 문구가 늘어도 가운데 칸은 움직이지 않는다
+            Column(
+                modifier = Modifier
+                    .weight(2f)
+                    .fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(ActionPanelHeight),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (basicReason != null) {
+                    DismissButton(colors, onBasicDismiss)
+                } else {
+                    TagPanel(tags, needAll, colors)
+                }
+            }
+
+            // 이유·오류 문구와 보조 버튼. 이 칸 안에서만 스크롤한다
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (basicReason != null) {
+                    if (basicReason.isNotBlank()) {
+                        Text(
+                            basicReason,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colors.textMuted,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                } else {
+                    if (tagMessage != null) {
+                        Text(
+                            tagMessage,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    when (nfcStatus) {
+                        NfcStatus.OFF -> {
+                            Text(
+                                "NFC가 꺼져 있어요. NFC를 켜야 태그를 읽을 수 있어요.",
+                                color = MaterialTheme.colorScheme.error,
+                                textAlign = TextAlign.Center,
+                            )
+                            OutlinedButton(
+                                onClick = onOpenNfcSettings,
+                                modifier = Modifier.fillMaxWidth().height(52.dp),
+                                shape = CircleShape,
+                            ) { Text("NFC 설정") }
+                        }
+                        NfcStatus.UNSUPPORTED -> Text(
+                            "이 기기는 NFC를 지원하지 않아요.",
+                            color = MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center,
+                        )
+                        NfcStatus.ON -> Unit
+                    }
+                    if (locked) {
+                        Button(
+                            onClick = onUnlock,
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.secondary,
+                                contentColor = Color.White,
+                            ),
+                        ) { Text("잠금 해제하기", fontWeight = FontWeight.ExtraBold) }
+                    }
+                }
+            }
+            }
+        }
+    }
+}
+
+/** 동심원 가운데에 시각과 알람 레이블을 고정해 둔다 */
+@Composable
+private fun ClockCircle(
+    time: String,
+    amPm: String,
+    label: String,
+    size: Dp,
+    pulse: Float,
+    colors: BbeonColors,
+) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .drawBehind { drawRingingBackground(colors, pulse) },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
-                    now.format(clockFormat),
+                    time,
                     style = TextStyle(
                         fontSize = 56.sp,
                         fontWeight = FontWeight.Black,
@@ -360,80 +418,26 @@ private fun AlarmScreen(
                         shadow = Shadow(colors.primary.copy(alpha = 0.45f), blurRadius = 36f),
                     ),
                     color = colors.text,
+                    maxLines = 1,
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    now.format(amPmFormat),
+                    amPm,
                     modifier = Modifier.padding(bottom = 12.dp),
                     fontSize = 18.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = colors.primary,
                 )
             }
-            NowRingingPill(labels.joinToString().ifEmpty { "일어날 시간이에요!" }, colors)
-
-            Spacer(Modifier.weight(1f))
-
-            if (basicReason != null) {
-                // 기본 알람: 이유와 큰 끄기 버튼만 보여 준다
-                BasicDismissPanel(basicReason, colors, onBasicDismiss)
-            } else {
-                TagPanel(tags, needAll, colors)
-                if (tagMessage != null) {
-                    Text(
-                        tagMessage,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-                when (nfcStatus) {
-                    NfcStatus.OFF -> {
-                        Text(
-                            "NFC가 꺼져 있어요. NFC를 켜야 태그를 읽을 수 있어요.",
-                            color = MaterialTheme.colorScheme.error,
-                            textAlign = TextAlign.Center,
-                        )
-                        OutlinedButton(
-                            onClick = onOpenNfcSettings,
-                            modifier = Modifier.fillMaxWidth().height(52.dp),
-                            shape = CircleShape,
-                        ) { Text("NFC 설정") }
-                    }
-                    NfcStatus.UNSUPPORTED -> Text(
-                        "이 기기는 NFC를 지원하지 않아요.",
-                        color = MaterialTheme.colorScheme.error,
-                        textAlign = TextAlign.Center,
-                    )
-                    NfcStatus.ON -> Unit
-                }
-                if (locked) {
-                    Button(
-                        onClick = onUnlock,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.secondary,
-                            contentColor = Color.White,
-                        ),
-                    ) { Text("잠금 해제하기", fontWeight = FontWeight.ExtraBold) }
-                }
-            }
-
-            if (onTestDismiss != null) {
-                OutlinedButton(
-                    onClick = onTestDismiss,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = CircleShape,
-                ) { Text("테스트용 끄기 (디버그 빌드만)") }
-            }
+            Spacer(Modifier.height(10.dp))
+            NowRingingPill(label, colors, Modifier.widthIn(max = size * 0.78f))
         }
     }
 }
 
-/** 배경: 가운데 빛 번짐과 동심원. 가장 안쪽 원이 바깥으로 퍼지며 사라진다 */
+/** 원 둘레: 가운데 빛 번짐과 동심원. 가장 안쪽 원이 바깥으로 퍼지며 사라진다 */
 private fun DrawScope.drawRingingBackground(colors: BbeonColors, pulse: Float) {
-    val center = Offset(size.width / 2f, size.height * 0.36f)
+    val center = Offset(size.width / 2f, size.height / 2f)
     val base = size.minDimension
     drawCircle(
         brush = Brush.radialGradient(
@@ -441,17 +445,17 @@ private fun DrawScope.drawRingingBackground(colors: BbeonColors, pulse: Float) {
             0.45f to colors.secondary.copy(alpha = 0.10f),
             1f to Color.Transparent,
             center = center,
-            radius = base * 0.8f,
+            radius = base * 0.95f,
         ),
-        radius = base * 0.8f,
+        radius = base * 0.95f,
         center = center,
     )
-    val inner = base * 0.30f
+    val inner = base * 0.46f
     drawCircle(colors.primary.copy(alpha = 0.28f), inner, center, style = Stroke(1.5.dp.toPx()))
-    drawCircle(colors.overlay.copy(alpha = 0.06f), base * 0.42f, center, style = Stroke(1.dp.toPx()))
+    drawCircle(colors.overlay.copy(alpha = 0.06f), base * 0.58f, center, style = Stroke(1.dp.toPx()))
     drawCircle(
         colors.secondary.copy(alpha = 0.30f),
-        base * 0.54f,
+        base * 0.70f,
         center,
         style = Stroke(
             width = 1.dp.toPx(),
@@ -460,7 +464,7 @@ private fun DrawScope.drawRingingBackground(colors: BbeonColors, pulse: Float) {
     )
     drawCircle(
         colors.primary.copy(alpha = 0.5f * (1f - pulse)),
-        inner + base * 0.36f * pulse,
+        inner + base * 0.30f * pulse,
         center,
         style = Stroke(2.dp.toPx()),
     )
@@ -487,7 +491,7 @@ private fun DatePill(date: String, colors: BbeonColors) {
 
 /** 울리는 알람의 레이블과 움직이는 막대(소리가 나는 중임을 보여 준다) */
 @Composable
-private fun NowRingingPill(text: String, colors: BbeonColors) {
+private fun NowRingingPill(text: String, colors: BbeonColors, modifier: Modifier = Modifier) {
     val phase by rememberInfiniteTransition(label = "eq").animateFloat(
         initialValue = 0f,
         targetValue = 1f,
@@ -495,7 +499,7 @@ private fun NowRingingPill(text: String, colors: BbeonColors) {
         label = "phase",
     )
     Row(
-        modifier = Modifier
+        modifier = modifier
             .clip(CircleShape)
             .background(colors.overlay.copy(alpha = 0.07f))
             .border(1.dp, colors.overlay.copy(alpha = 0.10f), CircleShape)
@@ -521,30 +525,28 @@ private fun NowRingingPill(text: String, colors: BbeonColors) {
             text,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
+            color = colors.text,
             textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
-/** 찍어야 할 태그 별칭을 화면에서 가장 크게 보여 준다 */
+/**
+ * 찍어야 할 태그 별칭을 크게 보여 준다. 박스 없이 배경 위에 바로 둔다:
+ * 작은 태그 아이콘 → 안내 문구 → 빛이 번지는 큰 태그 이름. 칸 크기는 고정이고, 이름이 길거나 많으면 글자를 줄인다
+ */
 @Composable
 private fun TagPanel(tags: List<TagProgress>?, needAll: Boolean, colors: BbeonColors) {
-    if (tags == null) return  // 읽는 중
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .clip(PanelShape)
-            .background(colors.card)
-            .border(1.5.dp, colors.secondary.copy(alpha = 0.55f), PanelShape)
-            .padding(horizontal = 20.dp, vertical = 22.dp),
+            .fillMaxSize()
+            .padding(horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.Center,
     ) {
-        Text(
-            "NFC 태그로 끄기",
-            style = MaterialTheme.typography.labelLarge,
-            color = colors.secondary,
-        )
+        if (tags == null) return@Column  // 읽는 중
         if (tags.isEmpty()) {
             Text(
                 "등록된 기상 태그가 없어요.",
@@ -553,56 +555,81 @@ private fun TagPanel(tags: List<TagProgress>?, needAll: Boolean, colors: BbeonCo
             )
             return@Column
         }
+        Icon(
+            painterResource(R.drawable.ic_tag),
+            contentDescription = null,
+            tint = colors.primary.copy(alpha = 0.8f),
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.height(8.dp))
         Text(
             when {
-                tags.size == 1 -> "이 태그를 찍어 주세요"
+                tags.size == 1 -> "태그를 찍어 주세요"
                 needAll -> "다음 태그를 모두 찍어 주세요 (${tags.count { it.tapped }}/${tags.size})"
                 else -> "다음 태그 중 하나를 찍어 주세요"
             },
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.bodyLarge,
             color = colors.textMuted,
             textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(4.dp))
+        val fontSize = tagFontSize(tags)
         // 찍은 태그는 ✓을 붙이고 흐리게 보여 준다
         tags.forEach { tag ->
             Text(
                 if (tag.tapped) "✓ ${tag.alias}" else tag.alias,
-                fontSize = 60.sp,
-                lineHeight = 66.sp,
-                fontWeight = FontWeight.Black,
+                style = TextStyle(
+                    fontSize = fontSize,
+                    lineHeight = fontSize * 1.1f,
+                    fontWeight = FontWeight.Black,
+                    // 박스 대신 포인트 색 빛 번짐으로 눈에 띄게 한다(시각과 같은 방식)
+                    shadow = if (tag.tapped) null else Shadow(colors.primary.copy(alpha = 0.45f), blurRadius = 28f),
+                ),
                 color = if (tag.tapped) colors.textMuted.copy(alpha = 0.5f) else colors.primary,
                 textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
 
+/** 가장 긴 이름(한글은 2칸, 영문·숫자는 1칸으로 셈)과 태그 수에 맞춰 칸 안에 들어가는 글자 크기를 고른다 */
+private fun tagFontSize(tags: List<TagProgress>): TextUnit {
+    val longest = tags.maxOf { displayWidth(it.alias) }
+    val byLength = when {
+        longest <= 8 -> 48.sp
+        longest <= 12 -> 40.sp
+        longest <= 16 -> 32.sp
+        else -> 26.sp
+    }
+    val limit = when (tags.size) {
+        1 -> 48.sp
+        2 -> 30.sp
+        else -> 22.sp
+    }
+    return if (byLength.value < limit.value) byLength else limit
+}
+
+private fun displayWidth(text: String): Int = text.sumOf { if (it.code < 0x80) 1 else 2 }
+
+/** 기본 알람의 끄기 버튼. 태그 칸과 같은 위치(가운데)에, 문구를 감쌀 만큼만의 크기로 둔다 */
 @Composable
-private fun BasicDismissPanel(reason: String, colors: BbeonColors, onDismiss: () -> Unit) {
-    Text(
-        reason,
-        modifier = Modifier
-            .fillMaxWidth()
-            .bbeonCard(colors, shape = PanelShape)
-            .padding(horizontal = 20.dp, vertical = 18.dp),
-        style = MaterialTheme.typography.titleMedium,
-        color = colors.textMuted,
-        textAlign = TextAlign.Center,
-    )
+private fun DismissButton(colors: BbeonColors, onDismiss: () -> Unit) {
     Button(
         onClick = onDismiss,
         modifier = Modifier
-            .fillMaxWidth()
-            .height(64.dp)
-            .shadow(24.dp, CircleShape, ambientColor = colors.primary, spotColor = colors.primary),
+            .shadow(14.dp, CircleShape, ambientColor = colors.primary, spotColor = colors.primary),
         shape = CircleShape,
+        contentPadding = PaddingValues(horizontal = 28.dp, vertical = 12.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = colors.primary,
             contentColor = colors.onPrimary,
         ),
     ) {
-        Text("알람 끄기", fontSize = 22.sp, fontWeight = FontWeight.Black)
+        Text("알람 끄기", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 
@@ -616,7 +643,7 @@ private fun AlarmScreenPreview() {
             needAll = true,
             nfcStatus = NfcStatus.OFF,
             locked = true,
-            tagMessage = "이미 찍은 태그예요. 남은 태그: 현관문",
+            tagMessage = RingingTags.WRONG_TAG_MESSAGE,
             basicReason = null,
             onBasicDismiss = {},
             onUnlock = {},

@@ -31,8 +31,8 @@ fun dismissRule(alarmTagIds: Collection<Set<String>>, registeredWakeIds: Set<Str
     else DismissRule(registeredWakeIds, needAll = false)
 }
 
-/** 태그 없이 설정한 기본 알람이 울렸을 때 알람 화면에 보여 주는 이유 */
-const val TAGLESS_REASON = "태그 없이 설정한 기본 알람이에요."
+/** 태그 없이 설정한 기본 알람의 이유. 비어 있어 알람 화면에는 끄기 버튼만 보인다(null이면 태그로만 끄므로 빈 문자열로 둔다) */
+const val TAGLESS_REASON = ""
 
 /**
  * 울린 알람 중 해제할 태그가 없는 것이 하나라도 있으면 비콘과 관계없이 끄기 버튼으로 끄는 기본 알람이다.

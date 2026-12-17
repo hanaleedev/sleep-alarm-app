@@ -65,13 +65,26 @@ private const val READER_FLAGS = NfcAdapter.FLAG_READER_NFC_A or
     NfcAdapter.FLAG_READER_NFC_F or
     NfcAdapter.FLAG_READER_NFC_V
 
-/** 레이블 최대 글자 수 */
-private const val LABEL_MAX_LENGTH = 20
+/** 태그 이름 최대 폭: 한글 10자. 영문·숫자는 폭이 절반이라 2자를 한글 1자로 셈다(최대 20자) */
+private const val NAME_MAX_WIDTH = 20
+
+/** 태그 이름을 최대 폭까지 자른다. 알람 화면의 태그 칸에 한 줄로 들어가는 길이다 */
+fun limitTagName(text: String): String {
+    var width = 0
+    val result = StringBuilder()
+    for (c in text) {
+        val w = if (c.code < 0x80) 1 else 2
+        if (width + w > NAME_MAX_WIDTH) break
+        width += w
+        result.append(c)
+    }
+    return result.toString()
+}
 
 private data class Notice(val text: String, val ok: Boolean)
 
 fun TagType.label(): String = when (this) {
-    TagType.BED -> "침대 태그"
+    TagType.BED -> "취침 태그"
     TagType.WAKE -> "기상 태그"
 }
 
@@ -156,7 +169,7 @@ fun TagRegisterScreen(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        SubScreenHeader("${type.label()} 등록", onDone)
+        SubScreenHeader("${type.label()} 추가", onDone)
 
         when {
             adapter == null -> Text("이 기기는 NFC를 지원하지 않아요.", color = MaterialTheme.colorScheme.error)
@@ -171,14 +184,14 @@ fun TagRegisterScreen(
 
         Text(
             when (type) {
-                TagType.BED -> "침대 옆에 붙여 두고 잠들기 전에 찍어요.\n침대 태그는 1개만 둘 수 있어요."
+                TagType.BED -> "침대 근처에 붙여 두고 잠들기 전에 찍어요.\n취침 태그는 1개만 둘 수 있어요."
                 TagType.WAKE -> "화장실, 현관문처럼 침대 밖에 붙여요.\n알람을 끌 때 찍어요."
             },
             style = MaterialTheme.typography.bodyMedium,
         )
         if (type == TagType.BED && hasBedTag) {
             Text(
-                "이미 침대 태그가 있어요.\n새로 등록하면 기존 침대 태그는 더 이상 인정되지 않아요.",
+                "이미 취침 태그가 있어요.\n새로 등록하면 기존 취침 태그는 더 이상 인정되지 않아요.",
                 color = MaterialTheme.colorScheme.error,
             )
         }
@@ -234,14 +247,13 @@ private fun LabelDialog(defaultLabel: String, onConfirm: (String) -> Unit) {
     var label by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = { },
-        title = { Text("레이블") },
+        title = { Text("태그 이름 설정") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("태그를 등록했어요.\n어디에 붙일 태그인지 적어 주세요.")
+                Text("붙인 위치를 적어 주세요. (최대 10자)")
                 OutlinedTextField(
                     value = label,
-                    onValueChange = { label = it.take(LABEL_MAX_LENGTH) },
-                    placeholder = { Text(defaultLabel) },
+                    onValueChange = { label = limitTagName(it) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

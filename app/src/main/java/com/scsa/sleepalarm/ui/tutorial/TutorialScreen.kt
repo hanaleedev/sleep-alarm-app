@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.scsa.sleepalarm.R
+import com.scsa.sleepalarm.ui.theme.BbeonTheme
 import kotlinx.coroutines.launch
 
 /** 슬라이드 칸 높이. 제목은 두 줄, 그림은 가장 큰 앱 아이콘, 본문은 두 줄이 들어간다 */
@@ -96,7 +97,7 @@ private val slides = listOf(
                 CircleIcon(R.drawable.ic_tut_chart, 96.dp)
             }
         },
-        text = "잘 때 침대 태그, 일어나서 기상 태그.\n찍기만 하면 수면 시간이 기록돼요",
+        text = "잘 때 취침 태그, 일어나서 기상 태그.\n찍기만 하면 수면 시간이 기록돼요",
     ),
 )
 
@@ -199,14 +200,15 @@ private fun AppIconPicture() {
             .clip(RoundedCornerShape(36.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        // 앱 아이콘과 같은 어두운 배경 위에 아이콘 모양을 겹친다
+        // 앱 아이콘 배경 위에 아이콘 모양을 겹친다. 라이트 핑크 테마면 밝은 핑크판을 쓴다(시작 화면과 같음)
+        val light = BbeonTheme.colors.isLight
         Image(
-            painterResource(R.drawable.ic_launcher_background),
+            painterResource(if (light) R.drawable.ic_launcher_background_light else R.drawable.ic_launcher_background),
             contentDescription = null,
             modifier = Modifier.fillMaxSize(),
         )
         Image(
-            painterResource(R.drawable.ic_launcher_foreground),
+            painterResource(if (light) R.drawable.ic_launcher_foreground_light else R.drawable.ic_launcher_foreground),
             contentDescription = null,
             modifier = Modifier.size(230.dp),
         )

@@ -46,8 +46,12 @@ fun wheelTextStyle(): TextStyle = MaterialTheme.typography.headlineMedium
  * 카드 위에서도 보이도록 띠는 반투명 흰색으로 칠한다.
  */
 @Composable
-fun WheelRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
-    Box(modifier = modifier.height(ITEM_HEIGHT * VISIBLE_COUNT)) {
+fun WheelRow(
+    modifier: Modifier = Modifier,
+    visibleCount: Int = VISIBLE_COUNT,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Box(modifier = modifier.height(ITEM_HEIGHT * visibleCount)) {
         Box(
             Modifier
                 .align(Alignment.Center)
@@ -60,7 +64,8 @@ fun WheelRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> 
 }
 
 /**
- * 위아래로 스크롤해서 하나를 고르는 휠. [VISIBLE_COUNT]칸이 보이고 가운데 칸이 선택값이다.
+ * 위아래로 스크롤해서 하나를 고르는 휠. [visibleCount]칸(기본 5, 홀수)이 보이고 가운데 칸이 선택값이다.
+ * [WheelRow]에도 같은 [visibleCount]를 준다.
  * LazyColumn + 스냅으로 만든다. 선택 칸 배경은 [WheelRow]가 그린다.
  * - [cyclic]이 false면 앞뒤에 빈 칸을 두어 첫 항목과 마지막 항목도 가운데에 올 수 있다.
  * - [cyclic]이 true면 마지막 다음에 다시 첫 항목이 온다(12시 → 1시, 59분 → 00분).
@@ -72,8 +77,9 @@ fun WheelPicker(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     cyclic: Boolean = false,
+    visibleCount: Int = VISIBLE_COUNT,
 ) {
-    val half = VISIBLE_COUNT / 2
+    val half = visibleCount / 2
     val count = if (cyclic) items.size * CYCLE_REPEAT else items.size
     // 비순환: 맨 위 빈 칸이 half개라서 "첫 번째로 보이는 줄"의 번호가 곧 가운데 항목의 번호다
     // 순환: 빈 칸이 없으므로 첫 번째로 보이는 줄에서 half만큼 아래가 가운데다
@@ -97,7 +103,7 @@ fun WheelPicker(
     LazyColumn(
         state = state,
         flingBehavior = flingBehavior,
-        modifier = modifier.height(ITEM_HEIGHT * VISIBLE_COUNT),
+        modifier = modifier.height(ITEM_HEIGHT * visibleCount),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (!cyclic) items(half) { Spacer(Modifier.height(ITEM_HEIGHT)) }

@@ -9,6 +9,7 @@ import android.util.Log
 import android.widget.Toast
 import androidx.core.content.IntentCompat
 import com.scsa.sleepalarm.SleepAlarmApp
+import com.scsa.sleepalarm.alarm.RingingTags
 import com.scsa.sleepalarm.core.AppConfig
 import com.scsa.sleepalarm.core.SleepState
 import kotlinx.coroutines.CoroutineScope
@@ -80,8 +81,8 @@ object BedTagHandler {
             }
             // 알람을 끈 뒤 태그를 조금 오래 대고 있으면 다시 읽힌다. 안내 없이 넘어간다
             TagAction.WAKE_WITHOUT_SLEEP -> null
-            // MainActivity가 알람 화면으로 보낸다. 알람은 계속 울린다
-            TagAction.RINGING -> "알람 화면에서 화면에 표시된 기상 태그를 찍어 주세요."
+            // 알람 화면이 떠 있지 않아도 울리는 알람의 태그면 바로 센다(B). 조건을 채우면 알람이 꺼진다
+            TagAction.RINGING -> RingingTags.onTag(app, payload)
             TagAction.UNKNOWN_TAG -> "등록되지 않은 태그예요. 설정에서 태그를 등록해 주세요."
         }
         if (message == null) return

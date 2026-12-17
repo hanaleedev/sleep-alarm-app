@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  번쩍알람 아이콘 전경의 라이트 핑크판: ic_launcher_foreground와 같은 모양을 핑크(#D94C88)로 그린다.
+  라이트 핑크 테마의 시작 화면과 튜토리얼 그림에 쓴다.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.06"
+        android:scaleY="0.06"
+        android:translateX="23.28"
+        android:translateY="23.4">
+
+        <!-- 번개 (왼쪽, 오른쪽) -->
+        <path
+            android:fillColor="#FFD94C88"
+            android:pathData="M150,92 L322,232 L262,262 L300,330 L270,356 L148,252 L208,215 Z" />
+        <path
+            android:fillColor="#FFD94C88"
+            android:pathData="M874,92 L702,232 L762,262 L724,330 L754,356 L876,252 L816,215 Z" />
+
+        <!-- 꼭지 -->
+        <path
+            android:fillColor="#FFD94C88"
+            android:pathData="M474,153 L550,153 A37,37 0 0,1 550,228 L474,228 A37,37 0 0,1 474,153 Z" />
+        <path
+            android:fillColor="#FFD94C88"
+            android:pathData="M480,220 L545,220 L545,270 L480,270 Z" />
+
+        <!-- 시계 테두리 -->
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFD94C88"
+            android:strokeWidth="63"
+            android:pathData="M512,288.5 A308.5,308.5 0 1,1 512,905.5 A308.5,308.5 0 1,1 512,288.5 Z" />
+
+        <!-- 시곗바늘과 가운데 점 -->
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFD94C88"
+            android:strokeWidth="44"
+            android:strokeLineCap="round"
+            android:pathData="M512,597 L384,516 M512,597 L668,456" />
+        <path
+            android:fillColor="#FFD94C88"
+            android:pathData="M512,552 A45,45 0 1,1 512,642 A45,45 0 1,1 512,552 Z" />
+    </group>
+</vector>

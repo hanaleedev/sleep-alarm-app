@@ -6,4 +6,11 @@
         <item name="android:windowSplashScreenBackground">@color/app_background</item>
         <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
     </style>
+
+    <!-- 라이트 핑크 테마를 고르면 다음 실행부터 시작 화면에 쓴다(SleepAlarmTheme에서 setSplashScreenTheme, Android 13+) -->
+    <style name="Theme.Sleepalarm.Light">
+        <item name="android:windowBackground">@color/app_background_light</item>
+        <item name="android:windowSplashScreenBackground">@color/app_background_light</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_light</item>
+    </style>
 </resources>

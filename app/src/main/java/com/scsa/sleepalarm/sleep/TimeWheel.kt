@@ -22,9 +22,17 @@ private val HOUR_ITEMS = (1..12).map { it.toString() }
 private val MINUTE_ITEMS = (0..59).map { String.format(Locale.ROOT, "%02d", it) }
 private val AM_PM_ITEMS = listOf("AM", "PM")
 
-/** 알람 시각 설정과 같은 시·분·AM/PM 휠. 휠을 돌릴 때마다 [onChange]를 부른다. */
+/**
+ * 알람 시각 설정과 같은 시·분·AM/PM 휠. 휠을 돌릴 때마다 [onChange]를 부른다.
+ * 한 화면에 휠을 여러 개 두는 곳(기록 추가)에서는 [visibleCount]를 3으로 줄여 쓴다.
+ */
 @Composable
-fun TimeWheel(initial: LocalTime, onChange: (LocalTime) -> Unit, modifier: Modifier = Modifier) {
+fun TimeWheel(
+    initial: LocalTime,
+    onChange: (LocalTime) -> Unit,
+    modifier: Modifier = Modifier,
+    visibleCount: Int = 5,
+) {
     val initial12 = remember { to12Hour(initial.hour) }
     var hour12 by remember { mutableIntStateOf(initial12.first) }
     var minute by remember { mutableIntStateOf(initial.minute) }
@@ -33,13 +41,14 @@ fun TimeWheel(initial: LocalTime, onChange: (LocalTime) -> Unit, modifier: Modif
 
     fun notifyChange() = currentOnChange(LocalTime.of(to24Hour(hour12, isPm), minute))
 
-    WheelRow(modifier = modifier) {
+    WheelRow(modifier = modifier, visibleCount = visibleCount) {
         WheelPicker(
             items = HOUR_ITEMS,
             initialIndex = initial12.first - 1,
             onSelect = { hour12 = it + 1; notifyChange() },
             modifier = Modifier.weight(1f),
             cyclic = true,
+            visibleCount = visibleCount,
         )
         Text(":", style = wheelTextStyle())
         WheelPicker(
@@ -48,12 +57,14 @@ fun TimeWheel(initial: LocalTime, onChange: (LocalTime) -> Unit, modifier: Modif
             onSelect = { minute = it; notifyChange() },
             modifier = Modifier.weight(1f),
             cyclic = true,
+            visibleCount = visibleCount,
         )
         WheelPicker(
             items = AM_PM_ITEMS,
             initialIndex = if (initial12.second) 1 else 0,
             onSelect = { isPm = it == 1; notifyChange() },
             modifier = Modifier.weight(1f),
+            visibleCount = visibleCount,
         )
     }
 }

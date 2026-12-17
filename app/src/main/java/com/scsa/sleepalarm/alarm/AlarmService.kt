@@ -134,6 +134,13 @@ class AlarmService : Service() {
         prescan = null
         prescanCleanup?.cancel()
 
+        // 소리는 집 확인을 기다리지 않고 알람 시각에 바로 낸다. 어느 경우든 울리므로 해제 방식만 나중에 정해진다.
+        // 미리 찾기가 없으면(1분 안에 맞춘 알람 등) 비콘을 최대 30초 찾는데, 그동안 조용하지 않게 한다
+        scope.launch {
+            val chosen = withTimeoutOrNull(SOUND_LOOKUP_TIMEOUT_MS) { chosenSoundUri(app) }
+            startSound(chosen)
+        }
+
         val tagless = runCatching {
             isTaglessAlarm(app.alarmScheduler.ringingAlarmIds.mapNotNull { app.alarmRepository.get(it)?.tagIds })
         }.onFailure { Log.e(AppConfig.LOG_TAG, "울린 알람 읽기 실패", it) }
@@ -160,6 +167,7 @@ class AlarmService : Service() {
         // 알람 화면이 RINGING을 보고 뜨므로 해제 방식을 먼저 저장한다
         runCatching { app.alarmScheduler.basicReason = reason }
             .onFailure { Log.e(AppConfig.LOG_TAG, "해제 방식 저장 실패", it) }
+        RingingTags.reset()
         runCatching { app.stateStore.set(SleepState.RINGING) }
             .onFailure { Log.e(AppConfig.LOG_TAG, "울림 상태 저장 실패", it) }
         startRinging(app)
@@ -260,11 +268,13 @@ class AlarmService : Service() {
     }
 
     companion object {
-        private const val CHANNEL_ID = "alarm"
+        // 앱 아이콘 배지를 끄려고 채널을 새로 만든다. 만든 채널의 배지 설정은 나중에 바꿀 수 없다
+        private const val CHANNEL_ID = "alarm_v2"
+        private val OLD_CHANNEL_IDS = listOf("alarm", "alarm_check")
         private const val NOTIFICATION_ID = 1001
         private const val REMINDER_ID = 1002
         private const val CHECK_ID = 1003
-        private const val CHECK_CHANNEL_ID = "alarm_check"
+        private const val CHECK_CHANNEL_ID = "alarm_check_v2"
         /** 해제하지 않아도 1시간 뒤에는 wake lock을 놓는다 */
         private const val WAKE_LOCK_TIMEOUT_MS = 60 * 60_000L
         /** 고른 알람음을 읽는 데 이보다 오래 걸리면 기본 알람음으로 울린다 */
@@ -293,12 +303,22 @@ class AlarmService : Service() {
             context.getSystemService(NotificationManager::class.java).cancel(REMINDER_ID)
         }
 
+        /** 배지가 켜진 예전 채널을 지우고 새 채널을 만든다 */
+        private fun createChannel(context: Context, channel: NotificationChannel) {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            OLD_CHANNEL_IDS.forEach { id ->
+                if (manager.getNotificationChannel(id) != null) manager.deleteNotificationChannel(id)
+            }
+            manager.createNotificationChannel(channel)
+        }
+
         /** 집 확인 중에 띄우는 조용한 알림(헤드업 없음) */
         private fun buildCheckingNotification(context: Context): Notification {
             val channel = NotificationChannel(CHECK_CHANNEL_ID, "알람 준비", NotificationManager.IMPORTANCE_LOW).apply {
                 description = "알람 시각에 집에 있는지 확인하는 동안 잠깐 표시됩니다."
+                setShowBadge(false)
             }
-            context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+            createChannel(context, channel)
             return NotificationCompat.Builder(context, CHECK_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle("알람 준비 중")
@@ -311,8 +331,9 @@ class AlarmService : Service() {
             val channel = NotificationChannel(CHANNEL_ID, "알람", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "기상 알람이 울릴 때 표시됩니다."
                 setSound(null, null) // 소리는 MediaPlayer로 직접 재생한다
+                setShowBadge(false)
             }
-            context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+            createChannel(context, channel)
 
             // 잠금 화면이거나 화면이 꺼져 있으면 전체 화면으로, 사용 중이면 헤드업 알림으로 뜬다
             val openAlarm = PendingIntent.getActivity(

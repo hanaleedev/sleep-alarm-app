@@ -118,7 +118,8 @@ fun SettingsTabScreen(
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("설정", style = MaterialTheme.typography.headlineMedium)
+            // 다른 탭의 구역 제목(통계·기록, 수면 알림·알람)과 같은 크기
+            Text("설정", style = MaterialTheme.typography.titleLarge)
 
             // 알람을 끄는 기상 태그가 없으면 미등록으로 본다. 불러오기 전에는 표시하지 않는다
             SettingsEntry(
@@ -126,7 +127,7 @@ fun SettingsTabScreen(
                 onClick = { page = SettingsPage.NFC },
                 warning = "미등록".takeIf { loadedTags != null && wakeTags.isEmpty() },
             ) {
-                if (loadedTags != null) Text("기상 ${wakeTags.size}개 · 침대 ${if (bedTag != null) 1 else 0}개")
+                if (loadedTags != null) Text("기상 ${wakeTags.size}개 · 취침 ${if (bedTag != null) 1 else 0}개")
             }
 
             SettingsEntry(
@@ -171,7 +172,7 @@ fun SettingsTabScreen(
                 tags = app.tagRepository,
                 type = type,
                 // 종류 이름은 카드 제목에 있으므로 기본 레이블에는 "태그"를 붙이지 않는다
-                defaultLabel = if (type == TagType.BED) "침대" else "기상 ${wakeTags.size + 1}",
+                defaultLabel = if (type == TagType.BED) "취침" else "기상 ${wakeTags.size + 1}",
                 hasBedTag = bedTag != null,
                 onDone = { registerType = null },
                 modifier = modifier,
@@ -185,7 +186,7 @@ fun SettingsTabScreen(
             BackHandler { page = SettingsPage.MAIN }
             SubScreenHeader("NFC 태그") { page = SettingsPage.MAIN }
 
-            // 기상 태그를 위에, 침대 태그를 아래에 따로된 카드로 둔다
+            // 기상 태그를 위에, 취침 태그를 아래에 따로된 카드로 둔다
             BbeonCard(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(vertical = 8.dp)) {
                 SectionTitle("기상 태그")
@@ -205,12 +206,12 @@ fun SettingsTabScreen(
 
             BbeonCard(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(vertical = 8.dp)) {
-                SectionTitle("침대 태그")
+                SectionTitle("취침 태그")
                 if (bedTag != null) {
                     TagRow(bedTag, onRename = { renameTarget = bedTag }, onDelete = { deleteTarget = bedTag })
                 } else {
                     Text(
-                        "침대 태그가 없어 취침 시각을 기록할 수 없어요.",
+                        "취침 태그가 없어 취침 시각을 기록할 수 없어요.",
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
@@ -333,7 +334,7 @@ private fun RegisterButton(onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
-    ) { Text("태그 등록") }
+    ) { Text("태그 추가") }
 }
 
 @Composable
@@ -358,7 +359,7 @@ private fun TagRow(tag: NfcTag, onRename: () -> Unit, onDelete: () -> Unit) {
                 IconButton(onClick = onRename) {
                     Icon(
                         painterResource(R.drawable.ic_edit),
-                        contentDescription = "레이블 수정",
+                        contentDescription = "태그 이름 수정",
                         tint = iconTint,
                         modifier = Modifier.size(20.dp),
                     )
@@ -382,12 +383,12 @@ private fun RenameDialog(tag: NfcTag, onConfirm: (String) -> Unit, onDismiss: ()
     var alias by rememberSaveable { mutableStateOf(tag.alias) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("레이블 바꾸기") },
+        title = { Text("태그 이름 바꾸기") },
         text = {
             OutlinedTextField(
                 value = alias,
-                onValueChange = { alias = it.take(20) },
-                label = { Text("레이블") },
+                onValueChange = { alias = limitTagName(it) },
+                label = { Text("태그 이름") },
                 singleLine = true,
             )
         },

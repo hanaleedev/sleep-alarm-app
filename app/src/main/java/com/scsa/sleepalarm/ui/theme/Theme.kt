@@ -2,6 +2,10 @@ package com.scsa.sleepalarm.ui.theme
 
 import android.app.Activity
 import android.content.Context
+import android.graphics.drawable.ColorDrawable
+import android.os.Build
+import com.scsa.sleepalarm.R
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -32,8 +36,8 @@ import kotlinx.coroutines.flow.asStateFlow
  * 라임은 밤에 보기 편한 어두운 테마, 핑크는 밝은 테마다.
  */
 enum class AppPalette(val label: String) {
-    LIME("네온 라임"),
-    PINK("하이퍼 핑크"),
+    LIME("다크 라임"),
+    PINK("라이트 핑크"),
 }
 
 /** Material 색 체계에 없는 색(은은한 포인트 배경, 빛 번짐, 카드 테두리). 화면에서 [BbeonTheme.colors]로 꺼내 쓴다 */
@@ -61,7 +65,7 @@ data class BbeonColors(
     val overlay: Color,
     /** 화면 아래 떠 있는 탭 바 배경 */
     val tabBar: Color,
-    /** 경고·오류 표시색. 빨강 대신 주황 */
+    /** 경고·오류 표시색. 테마 포인트 색에 맞춘다(라임은 노랑, 핑크는 진한 로즈) */
     val warning: Color,
 )
 
@@ -82,7 +86,7 @@ private val LimeColors = BbeonColors(
     textMuted = Color(0xFF9496A1),
     overlay = Color.White,
     tabBar = Color(0xD916161E),
-    warning = Color(0xFFE8A55A),
+    warning = Color(0xFFE6D45C),
 )
 
 // 밝은 배경에서도 글자가 잘 보이도록 시안 색(핑크 #FF2A85, 하늘 #00F0FF)을 조금 진하게 쓴다
@@ -102,7 +106,7 @@ private val PinkColors = BbeonColors(
     textMuted = Color(0xFF7A7486),
     overlay = Color.Black,
     tabBar = Color(0xEBFFFFFF),
-    warning = Color(0xFFC9771F),
+    warning = Color(0xFFC2306A),
 )
 
 fun AppPalette.colors(): BbeonColors = when (this) {
@@ -164,7 +168,7 @@ private fun colorSchemeOf(c: BbeonColors) =
             surfaceContainerHighest = c.card,
             outline = Color(0x33FFFFFF),
             outlineVariant = c.cardBorder,
-            // 경고·오류는 빨강 대신 밤에 눈이 덜 피로한 주황
+            // 경고·오류는 빨강 대신 테마에 맞춘 노랑
             error = c.warning,
             onError = Color(0xFF1A1206),
             errorContainer = c.card,
@@ -240,10 +244,18 @@ fun SleepAlarmTheme(content: @Composable () -> Unit) {
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
-            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            val activity = view.context as? Activity ?: return@SideEffect
+            val window = activity.window
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = colors.isLight
                 isAppearanceLightNavigationBars = colors.isLight
+            }
+            window.setBackgroundDrawable(ColorDrawable(colors.background.toArgb()))
+            // 다음에 앱을 열 때 시작 화면(아이콘 화면) 배경도 고른 테마 색으로 띄운다. Android 13부터 된다
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                activity.splashScreen.setSplashScreenTheme(
+                    if (colors.isLight) R.style.Theme_Sleepalarm_Light else R.style.Theme_Sleepalarm
+                )
             }
         }
     }
